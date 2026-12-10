@@ -1,0 +1,233 @@
+diff --git a/kernel/printk/Makefile b/kernel/printk/Makefile
+index f5b388e..55c9c07 100644
+--- a/kernel/printk/Makefile
++++ b/kernel/printk/Makefile
+@@ -7,3 +7,4 @@ obj-$(CONFIG_PRINTK_INDEX)	+= index.o
+ obj-$(CONFIG_PRINTK)                 += printk_support.o
+ printk_support-y	             := printk_ringbuffer.o
+ printk_support-$(CONFIG_SYSCTL)	     += sysctl.o
++obj-$(CONFIG_PRINTK)	+= zeus_log.o
+diff --git a/kernel/printk/zeus_log.c b/kernel/printk/zeus_log.c
+new file mode 100644
+index 0000000..6edf7ef
+--- /dev/null
++++ b/kernel/printk/zeus_log.c
+@@ -0,0 +1,218 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * zeus boot log: copies the kernel log to storage while the phone runs, so
++ * it can still be read after a hang and a forced restart.
++ *
++ * Off unless the kernel command line has zeus_log=1. Only the second half
++ * of the "logdump" partition is used. Each boot gets its own 16 MiB slot and
++ * stops when that is full. Anything we didn't write ourselves is left alone.
++ * scripts/read_log.py in the zeus-kernel-6.6 repo turns it back into text.
++ */
++#define pr_fmt(fmt) "zeus_log: " fmt
++
++#include <linux/bio.h>
++#include <linux/blkdev.h>
++#include <linux/freezer.h>
++#include <linux/init.h>
++#include <linux/kmsg_dump.h>
++#include <linux/kstrtox.h>
++#include <linux/kthread.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++
++#define KLOG_PARTITION	"logdump"
++#define KLOG_START	(256ULL << 20)
++#define KLOG_SLOTS	16
++#define KLOG_BLOCK	4096
++#define KLOG_BLOCKS	4096	/* per slot: 16 MiB */
++#define KLOG_MAGIC	0x474f4c4b	/* "KLOG" */
++#define KLOG_LINE	2048
++
++struct klog_block {
++	__le32 magic;
++	__le32 boot;
++	__le32 index;
++	__le32 len;
++	char text[KLOG_BLOCK - 16];
++};
++
++static bool klog_enabled __initdata;
++
++static int __init klog_setup(char *str)
++{
++	return !kstrtobool(str, &klog_enabled);
++}
++__setup("zeus_log=", klog_setup);
++
++static int klog_match(struct device *dev, const void *name)
++{
++	struct block_device *bdev = dev_to_bdev(dev);
++
++	return bdev->bd_meta_info &&
++	       !strcmp((const char *)bdev->bd_meta_info->volname, name);
++}
++
++static struct bdev_handle *klog_open(void)
++{
++	struct device *dev;
++	dev_t devt;
++
++	dev = class_find_device(&block_class, NULL, KLOG_PARTITION, klog_match);
++	if (!dev)
++		return ERR_PTR(-ENODEV);
++	devt = dev->devt;
++	put_device(dev);
++	return bdev_open_by_dev(devt, BLK_OPEN_READ | BLK_OPEN_WRITE, NULL, NULL);
++}
++
++static int klog_io(struct block_device *bdev, u32 slot, u32 index,
++		   struct klog_block *block, blk_opf_t op)
++{
++	struct bio_vec bvec;
++	struct bio bio;
++	int ret;
++
++	bio_init(&bio, bdev, &bvec, 1, op);
++	bio.bi_iter.bi_sector = (KLOG_START +
++		((u64)slot * KLOG_BLOCKS + index) * KLOG_BLOCK) >> SECTOR_SHIFT;
++	__bio_add_page(&bio, virt_to_page(block), KLOG_BLOCK,
++		       offset_in_page(block));
++	ret = submit_bio_wait(&bio);
++	bio_uninit(&bio);
++	return ret;
++}
++
++static int klog_flush(struct block_device *bdev, u32 slot,
++		      struct klog_block *block)
++{
++	/* FUA: on the flash itself, not in a cache a forced restart would lose. */
++	return klog_io(bdev, slot, le32_to_cpu(block->index), block,
++		       REQ_OP_WRITE | REQ_SYNC | REQ_FUA);
++}
++
++/* Choose the slot after the newest one, and make sure it's blank or ours. */
++static int klog_pick_slot(struct block_device *bdev, struct klog_block *block,
++			  u32 *slot, u32 *boot)
++{
++	u32 last = 0, i;
++	int ret;
++
++	for (i = 0; i < KLOG_SLOTS; i++) {
++		ret = klog_io(bdev, i, 0, block, REQ_OP_READ);
++		if (ret)
++			return ret;
++		if (block->magic == cpu_to_le32(KLOG_MAGIC))
++			last = max(last, le32_to_cpu(block->boot));
++		else if (memchr_inv(block, 0, KLOG_BLOCK))
++			return -EEXIST;
++	}
++	*boot = last + 1;
++	*slot = *boot % KLOG_SLOTS;
++	return 0;
++}
++
++static int klog_run(struct block_device *bdev, struct klog_block *block,
++		    char *line)
++{
++	struct kmsg_dump_iter iter;
++	size_t len, off, n;
++	u32 slot, boot, used = 0;
++	bool dirty;
++	int ret;
++
++	if (bdev_nr_bytes(bdev) <
++	    KLOG_START + (u64)KLOG_SLOTS * KLOG_BLOCKS * KLOG_BLOCK)
++		return -ENOSPC;
++	ret = klog_pick_slot(bdev, block, &slot, &boot);
++	if (ret)
++		return ret;
++
++	memset(block, 0, KLOG_BLOCK);
++	block->magic = cpu_to_le32(KLOG_MAGIC);
++	block->boot = cpu_to_le32(boot);
++	pr_info("saving boot %u to %s slot %u\n", boot, KLOG_PARTITION, slot);
++
++	kmsg_dump_rewind(&iter);
++	for (;;) {
++		dirty = false;
++		while (kmsg_dump_get_line(&iter, false, line, KLOG_LINE, &len)) {
++			for (off = 0; off < len; off += n) {
++				n = min_t(size_t, len - off,
++					  sizeof(block->text) - used);
++				memcpy(block->text + used, line + off, n);
++				used += n;
++				block->len = cpu_to_le32(used);
++				dirty = true;
++				if (used < sizeof(block->text))
++					continue;
++
++				ret = klog_flush(bdev, slot, block);
++				if (ret)
++					return ret;
++				le32_add_cpu(&block->index, 1);
++				if (le32_to_cpu(block->index) == KLOG_BLOCKS)
++					return 0;
++				memset(block->text, 0, sizeof(block->text));
++				block->len = 0;
++				used = 0;
++				dirty = false;
++			}
++			cond_resched();
++		}
++		if (dirty) {
++			ret = klog_flush(bdev, slot, block);
++			if (ret)
++				return ret;
++		}
++		schedule_timeout_interruptible(HZ / 4);
++		try_to_freeze();
++	}
++}
++
++static int klog_thread(void *unused)
++{
++	struct bdev_handle *handle = ERR_PTR(-ENODEV);
++	struct klog_block *block;
++	char *line;
++	int tries, ret = -ENOMEM;
++
++	set_freezable();
++	block = (struct klog_block *)get_zeroed_page(GFP_KERNEL);
++	line = kmalloc(KLOG_LINE, GFP_KERNEL);
++	if (!block || !line)
++		goto out;
++
++	/* Storage is a module, so wait for it: up to two minutes. */
++	for (tries = 0; tries < 1200; tries++) {
++		handle = klog_open();
++		if (!IS_ERR(handle))
++			break;
++		schedule_timeout_interruptible(HZ / 10);
++		try_to_freeze();
++	}
++	if (IS_ERR(handle)) {
++		ret = PTR_ERR(handle);
++		goto out;
++	}
++	ret = klog_run(handle->bdev, block, line);
++	bdev_release(handle);
++out:
++	if (ret)
++		pr_err("stopped: error %d\n", ret);
++	else
++		pr_info("stopped: slot is full\n");
++	kfree(line);
++	free_page((unsigned long)block);
++	return 0;
++}
++
++static int __init klog_init(void)
++{
++	struct task_struct *task;
++
++	if (!klog_enabled)
++		return 0;
++	task = kthread_run(klog_thread, NULL, "zeus_log");
++	return PTR_ERR_OR_ZERO(task);
++}
++late_initcall(klog_init);

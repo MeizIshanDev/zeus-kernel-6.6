@@ -35,10 +35,10 @@ Later phases (restore rehearsal, 6.6 on HyperOS 4, ColorOS 17) get their own pla
 
 Payload layout: `Image`, `dtb`, `dtbo.img`, `vendor_boot_modules/`, `vendor_dlkm_modules/` (each with `*.ko`, `modules.load`, `modules.dep`).
 
-- [ ] Write tests: a good payload gives `[]`; each Review Focus fault gives a problem naming the module; wrong dtbo magic and a non-6.6 Image are reported.
-- [ ] Run `python -m unittest discover tests`. Expected: FAIL (module missing).
-- [ ] Implement `check`. Dashes and underscores in module names are equal.
-- [ ] Run the tests again. Expected: OK.
+- [x] Write tests: a good payload gives `[]`; each Review Focus fault gives a problem naming the module; wrong dtbo magic and a non-6.6 Image are reported.
+- [x] Run `python -m unittest discover tests`. Expected: FAIL (module missing).
+- [x] Implement `check`. Dashes and underscores in module names are equal.
+- [x] Run the tests again. Expected: OK.
 
 ### Task 2: Sync, build, pack
 **Files:** Create `sources.lock`, `scripts/sync.sh`, `scripts/build.sh`, `scripts/pack.sh`, `scripts/make_manifest.py`
@@ -47,18 +47,18 @@ Payload layout: `Image`, `dtb`, `dtbo.img`, `vendor_boot_modules/`, `vendor_dlkm
 - `sources.lock`: whitespace columns `name repo commit path`.
 - `sync.sh <workdir>`, `build.sh <workdir> <dist>`, `pack.sh <workdir> <dist> <payload>`.
 
-- [ ] Write the scripts. `pack.sh` fails if `depmod` reports an unknown symbol.
-- [ ] Run `bash -n` on each. Expected: no output.
-- [ ] Check every pinned commit exists on GitHub. Expected: all found.
+- [x] Write the scripts. `pack.sh` fails if `depmod` reports an unknown symbol.
+- [x] Run `bash -n` on each. Expected: no output.
+- [x] Check every pinned commit exists on GitHub. Expected: all found.
 
 ### Task 3: Workflow, log and docs
 **Files:** Create `.github/workflows/build.yml`, `.devcontainer/devcontainer.json`, `README.md`, `LOG.md`, `docs/design.md`, `.gitattributes`, `.gitignore`
 
-- [ ] Write them. Workflow: manual trigger, read-only token, uploads payload and logs.
-- [ ] Scan staged files for serial numbers, emails and blobs. Expected: none.
-- [ ] Ask MeizIshanDev for the commit message; commit; create the public repo; push.
+- [x] Write them. Workflow: manual trigger, read-only token, uploads payload and logs.
+- [x] Scan staged files for serial numbers, emails and blobs. Expected: none.
+- [x] Ask MeizIshanDev for the commit message; commit; create the public repo; push.
 
 ### Task 4: First build
-- [ ] Run the workflow. Expected: green, with `check_payload.py` passing.
-- [ ] If it fails, find the cause from the log before changing anything, and record it in `LOG.md`.
-- [ ] Record the run, kernel version and checksums in `LOG.md`; ask for the commit message.
+- [x] Run the workflow. Expected: green, with `check_payload.py` passing.
+- [x] If it fails, find the cause from the log before changing anything, and record it in `LOG.md`.
+- [x] Record the run, kernel version and checksums in `LOG.md`; ask for the commit message.

@@ -57,6 +57,8 @@ find "$dist" -maxdepth 1 -name '*.ko' -printf '%f\n' | sed 's/\.ko$//' | sort > 
 modules "$out/vendor_dlkm_modules" vendor_dlkm/lib/modules "$tmp/all" "$tmp/dlkm.load"
 cat "$lists/modules.blocklist" "$lists/modules.blocklist.system_dlkm" > "$out/vendor_dlkm_modules/modules.blocklist"
 
+# Recovery runs on this kernel too, so make_images.py adds its modules.
+cp "$lists/modules.load.recovery" "$out/"
 cp "$dist/Image" "$out/Image"
 mapfile -t dtbs < <(find "$dist" -maxdepth 1 -name '*.dtb' | sort)
 mapfile -t dtbos < <(find "$dist" -maxdepth 1 -name '*.dtbo' | sort)

@@ -47,10 +47,17 @@ for name in kernel modules devicetrees build; do
     echo "  applying $(basename "$patch")"
     git -C "$dir" apply --index "$patch"
   done
+  # A throwaway commit, never pushed, so the kernel version doesn't end in -dirty.
+  if ! git -C "$dir" diff --cached --quiet; then
+    date=$(git -C "$dir" log -1 --format=%cI)
+    GIT_AUTHOR_DATE=$date GIT_COMMITTER_DATE=$date \
+      git -C "$dir" -c user.name=build -c user.email=build@localhost commit -q -m "zeus-kernel-6.6 patches"
+    echo "  now $(git -C "$dir" rev-parse HEAD)"
+  fi
 done
 
 echo "== Module lists"
 mkdir -p "$work/module-lists"
-for f in modules.load modules.load.vendor_boot modules.blocklist modules.blocklist.system_dlkm; do
+for f in modules.load modules.load.vendor_boot modules.load.recovery modules.blocklist modules.blocklist.system_dlkm; do
   raw module-lists "$f" > "$work/module-lists/$f"
 done

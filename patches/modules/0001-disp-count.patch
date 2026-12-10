@@ -1,0 +1,203 @@
+diff --git a/qcom/opensource/display-drivers/display_modules.bzl b/qcom/opensource/display-drivers/display_modules.bzl
+index b882e27..e7e30a9 100644
+--- a/qcom/opensource/display-drivers/display_modules.bzl
++++ b/qcom/opensource/display-drivers/display_modules.bzl
+@@ -158,6 +158,7 @@ module_entry(
+             "msm/msm_smmu.c",
+             "msm/msm_prop.c",
+             "msm/mi_disp/mi_disp_core.c",
++            "msm/mi_disp/mi_disp_count.c",
+             "msm/mi_disp/mi_disp_feature.c",
+             "msm/mi_disp/mi_disp_file.c",
+             "msm/mi_disp/mi_disp_sysfs.c",
+diff --git a/qcom/opensource/display-drivers/msm/Kbuild b/qcom/opensource/display-drivers/msm/Kbuild
+index e700335..c4cb869 100644
+--- a/qcom/opensource/display-drivers/msm/Kbuild
++++ b/qcom/opensource/display-drivers/msm/Kbuild
+@@ -282,6 +282,7 @@ msm_drm-$(CONFIG_DRM_MSM) += msm_atomic.o \
+ 			     msm_prop.o
+ 
+ msm_drm-$(CONFIG_DRM_MSM) += mi_disp/mi_disp_core.o \
++			     mi_disp/mi_disp_count.o \
+ 			     mi_disp/mi_disp_feature.o \
+ 			     mi_disp/mi_disp_file.o \
+ 			     mi_disp/mi_disp_sysfs.o \
+diff --git a/qcom/opensource/display-drivers/msm/dsi/dsi_display.c b/qcom/opensource/display-drivers/msm/dsi/dsi_display.c
+index 90bb872..d040c87 100644
+--- a/qcom/opensource/display-drivers/msm/dsi/dsi_display.c
++++ b/qcom/opensource/display-drivers/msm/dsi/dsi_display.c
+@@ -8601,6 +8601,8 @@ int dsi_display_pre_kickoff(struct drm_connector *connector,
+ 	int rc = 0, ret = 0;
+ 	int i;
+ 
++	mi_disp_count_kickoff(display);
++
+ 	/* check and setup MISR */
+ 	if (display->misr_enable)
+ 		_dsi_display_setup_misr(display);
+diff --git a/qcom/opensource/display-drivers/msm/mi_disp/mi_disp_count.c b/qcom/opensource/display-drivers/msm/mi_disp/mi_disp_count.c
+new file mode 100644
+index 0000000..f8378ce
+--- /dev/null
++++ b/qcom/opensource/display-drivers/msm/mi_disp/mi_disp_count.c
+@@ -0,0 +1,111 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * disp_count: the usage counters Xiaomi's 5.10 driver has in
++ * /sys/class/mi_display/disp-DSI-0/disp_count.
++ *
++ * A vendor service saves this text and writes it back after a reboot, so the
++ * names and their order match the 5.10 kernel. Only the frame count and the
++ * uptime are counted here. The rest keep whatever was last written.
++ */
++
++#include <linux/atomic.h>
++#include <linux/kernel.h>
++#include <linux/mutex.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/sysfs.h>
++#include <linux/timekeeping.h>
++
++#include "mi_dsi_display.h"
++
++static const char * const count_names[] = {
++	"panel_active", "panel_kickoff_count", "kernel_boottime",
++	"kernel_rtctime", "kernel_days", "bl_duration", "bl_level_integral",
++	"bl_highlevel_duration", "bl_lowlevel_duration", "hbm_duration",
++	"hbm_times", "fps1_times", "fps10_times", "fps24_times", "fps30_times",
++	"fps40_times", "fps50_times", "fps60_times", "fps90_times",
++	"fps120_times", "fps144_times", "panel_id", "poweron_cost_avg",
++	"esd_times", "te_lost_times", "underrun_times", "overflow_times",
++	"pingpong_timeout_times", "commit_long_times", "cmdq_timeout_times",
++	"system_build_version", "record_end",
++};
++
++#define COUNT_KICKOFF	1
++#define COUNT_BOOTTIME	2
++#define COUNT_BUILD	(ARRAY_SIZE(count_names) - 2)
++
++static DEFINE_MUTEX(count_lock);
++static u64 count_values[ARRAY_SIZE(count_names)];
++static char count_build[64] = "null";
++static atomic64_t count_kickoffs = ATOMIC64_INIT(0);
++
++void mi_disp_count_kickoff(struct dsi_display *display)
++{
++	if (mi_get_disp_id(display->display_type) == MI_DISP_PRIMARY)
++		atomic64_inc(&count_kickoffs);
++}
++
++ssize_t mi_disp_count_show(char *buf)
++{
++	ssize_t len = 0;
++	u64 value;
++	int i;
++
++	mutex_lock(&count_lock);
++	for (i = 0; i < ARRAY_SIZE(count_names); i++) {
++		if (i == COUNT_BUILD) {
++			len += sysfs_emit_at(buf, len, "%s=%s\n",
++					     count_names[i], count_build);
++			continue;
++		}
++		value = count_values[i];
++		if (i == COUNT_KICKOFF)
++			value += atomic64_read(&count_kickoffs);
++		else if (i == COUNT_BOOTTIME)
++			value += ktime_get_boottime_seconds();
++		len += sysfs_emit_at(buf, len, "%s=%llu\n", count_names[i], value);
++	}
++	mutex_unlock(&count_lock);
++	return len;
++}
++
++/* Takes the same name=value lines back, in any order. */
++int mi_disp_count_store(const char *buf)
++{
++	char *copy, *next, *line, *value;
++	int i, found = 0;
++	u64 number;
++
++	copy = kstrdup(buf, GFP_KERNEL);
++	if (!copy)
++		return -ENOMEM;
++
++	mutex_lock(&count_lock);
++	next = copy;
++	while ((line = strsep(&next, "\n"))) {
++		value = line;
++		line = strsep(&value, "=");
++		if (!value)
++			continue;
++		i = match_string(count_names, ARRAY_SIZE(count_names), line);
++		if (i < 0)
++			continue;
++		if (i == COUNT_BUILD) {
++			strscpy(count_build, strim(value), sizeof(count_build));
++			found++;
++			continue;
++		}
++		if (kstrtou64(strim(value), 10, &number))
++			continue;
++		/* Saved totals already include this boot's share. */
++		if (i == COUNT_KICKOFF)
++			atomic64_set(&count_kickoffs, 0);
++		else if (i == COUNT_BOOTTIME)
++			number -= min_t(u64, number, ktime_get_boottime_seconds());
++		count_values[i] = number;
++		found++;
++	}
++	mutex_unlock(&count_lock);
++	kfree(copy);
++	return found ? 0 : -EINVAL;
++}
+diff --git a/qcom/opensource/display-drivers/msm/mi_disp/mi_disp_sysfs.c b/qcom/opensource/display-drivers/msm/mi_disp/mi_disp_sysfs.c
+index ec59d00..50a7646 100644
+--- a/qcom/opensource/display-drivers/msm/mi_disp/mi_disp_sysfs.c
++++ b/qcom/opensource/display-drivers/msm/mi_disp/mi_disp_sysfs.c
+@@ -399,7 +399,21 @@ static ssize_t panel_manufacturer_info_show(struct device *device,
+ 
+ }
+ 
++static ssize_t disp_count_show(struct device *device,
++		struct device_attribute *attr, char *buf)
++{
++	return mi_disp_count_show(buf);
++}
++
++static ssize_t disp_count_store(struct device *device,
++		struct device_attribute *attr, const char *buf, size_t count)
++{
++	int ret = mi_disp_count_store(buf);
++
++	return ret ? ret : count;
++}
+ 
++static DEVICE_ATTR_RW(disp_count);
+ static DEVICE_ATTR_RW(disp_param);
+ static DEVICE_ATTR_RW(mipi_rw);
+ static DEVICE_ATTR_RO(panel_info);
+@@ -416,6 +430,7 @@ static DEVICE_ATTR_RO(flatmode_check);
+ 
+ 
+ static struct attribute *disp_feature_attrs[] = {
++	&dev_attr_disp_count.attr,
+ 	&dev_attr_disp_param.attr,
+ 	&dev_attr_mipi_rw.attr,
+ 	&dev_attr_panel_info.attr,
+diff --git a/qcom/opensource/display-drivers/msm/mi_disp/mi_dsi_display.h b/qcom/opensource/display-drivers/msm/mi_disp/mi_dsi_display.h
+index b3256ff..88309a7 100644
+--- a/qcom/opensource/display-drivers/msm/mi_disp/mi_dsi_display.h
++++ b/qcom/opensource/display-drivers/msm/mi_disp/mi_dsi_display.h
+@@ -122,4 +122,10 @@ void mi_dsi_display_notify(struct dsi_display *display,
+ void mi_dsi_display_notify_fod_ui(struct dsi_display *display, bool fod_ui,
+ 			u32 lhbm_target);
+ 
++void mi_disp_count_kickoff(struct dsi_display *display);
++
++ssize_t mi_disp_count_show(char *buf);
++
++int mi_disp_count_store(const char *buf);
++
+ #endif /* _MI_DSI_DISPLAY_H_ */
