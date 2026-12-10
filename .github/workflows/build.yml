@@ -1,0 +1,124 @@
+name: Build zeus 6.6 kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: What is this build for? (shown in the run name)
+        required: false
+        default: ''
+
+run-name: "zeus 6.6 #${{ github.run_number }} ${{ inputs.note }}"
+
+# This workflow never commits or publishes anything.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      WORK: ${{ github.workspace }}/work
+      DIST: ${{ github.workspace }}/dist
+      PAYLOAD: ${{ github.workspace }}/payload
+      LOGS: ${{ github.workspace }}/logs
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the scripts
+        run: |
+          python3 -m unittest discover tests
+          for f in scripts/*.sh; do bash -n "$f"; done
+
+      - name: Free disk space and add swap
+        run: |
+          mkdir -p "$LOGS"
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache /usr/share/swift /usr/share/miniconda /usr/local/julia* \
+            /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell
+          sudo docker image prune --all --force > /dev/null || true
+          sudo swapoff -a || true
+          sudo rm -f /swapfile /mnt/swapfile
+          sudo fallocate -l 16G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          df -h /
+          free -h
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            git curl python3 kmod bc bison flex make libssl-dev libelf-dev dwarves zip
+          mkdir -p "$HOME/bin"
+          curl -fsSL --retry 5 https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          # repo refuses to start without a git identity
+          git config --global user.name build
+          git config --global user.email build@localhost
+          git config --global color.ui false
+
+      - name: Download sources
+        run: |
+          set -o pipefail
+          scripts/sync.sh "$WORK" 2>&1 | tee "$LOGS/sync.log"
+          cp "$WORK/platform-resolved.xml" "$LOGS/"
+          df -h /
+
+      - name: Build
+        run: |
+          set -o pipefail
+          ( while sleep 60; do
+              echo "$(date +%T) $(free -m | awk '/Mem/{m=$3} /Swap/{s=$3} END{print "ram " m " MiB, swap " s " MiB"}'), disk $(df -h --output=used,avail / | tail -1 | xargs)" >> "$LOGS/resources.log"
+            done ) &
+          monitor=$!
+          trap 'kill $monitor' EXIT
+          scripts/build.sh "$WORK" "$DIST" 2>&1 | tee "$LOGS/build.log"
+
+      - name: Pack
+        run: |
+          set -o pipefail
+          scripts/pack.sh "$WORK" "$DIST" "$PAYLOAD" 2>&1 | tee "$LOGS/pack.log"
+
+      - name: Check the result
+        run: |
+          set -o pipefail
+          python3 scripts/check_payload.py "$PAYLOAD" scripts/required_modules.txt | tee "$LOGS/check.log"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### zeus 6.6 build ${{ github.run_number }}"
+            echo
+            [ -f "$PAYLOAD/Image" ] && echo "Kernel: \`$(grep -aoE -m1 'Linux version [0-9][^ ]+' "$PAYLOAD/Image" | head -1)\`"
+            echo
+            echo '```'
+            cat "$LOGS/check.log" 2>/dev/null || echo "Stopped before the final check. See the logs."
+            grep -vE '^#|^$' sources.lock
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload payload
+        if: success()
+        uses: actions/upload-artifact@v5
+        with:
+          name: zeus-6.6-payload-${{ github.run_number }}
+          path: ${{ env.PAYLOAD }}
+          include-hidden-files: true
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: logs-${{ github.run_number }}
+          path: ${{ env.LOGS }}
+          if-no-files-found: warn

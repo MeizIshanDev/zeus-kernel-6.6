@@ -1,0 +1,8 @@
+/work/
+/dist/
+/payload/
+/logs/
+__pycache__/
+*.img
+*.zip
+*.ko

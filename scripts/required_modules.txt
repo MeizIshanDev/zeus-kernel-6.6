@@ -1,0 +1,25 @@
+# Drivers the Xiaomi 12 Pro needs, from what was bound on the phone itself.
+ufs_qcom                  # storage
+msm_drm                   # display
+msm_kgsl                  # GPU
+fts_touch_spi             # touchscreen
+xiaomi_touch              # touch features (/dev/xiaomi-touch)
+goodix_tee                # fingerprint
+aw8697_haptic             # vibration motor
+cs35l41_dlkm              # speaker amplifiers
+machine_dlkm              # sound card
+fsa4480_i2c               # USB-C audio switch
+nxp_nci                   # NFC
+ir_spi                    # IR blaster
+qca_cld3_qca6490          # Wi-Fi
+cnss2                     # Wi-Fi platform
+btpower                   # Bluetooth
+camera                    # cameras
+qti_battery_charger_main  # charging
+qcom_q6v5_pas             # modem and DSP boot
+frpc_adsprpc              # DSP calls (audio, sensors, camera)
+smcinvoke_dlkm            # secure world
+qseecom_dlkm              # secure world
+pm8941_pwrkey             # power key
+dwc3_msm                  # USB
+sched_walt                # scheduler

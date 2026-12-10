@@ -1,0 +1,10 @@
+# Every source we build from, pinned to an exact commit.
+# To update one, change its commit here and log it in LOG.md.
+#
+# name         repo                                                         commit                                    path
+platform       LineageOS/android                                            e3c6cf799d8fc3b26bb61c0eef28ce45f3285c34  -
+kernel         RisingOS-Revived-devices/android_kernel_xiaomi_sm8450              a4c55c12a3c3085bb7c65213a9dacffeb9d7a5ce  vendor/xiaomi/sm8450-kernel
+modules        RisingOS-Revived-devices/android_kernel_xiaomi_sm8450-modules      d51a0c9c9fe47533129dc322422a20a0e582cfea  vendor/xiaomi/sm8450-modules
+devicetrees    RisingOS-Revived-devices/android_kernel_xiaomi_sm8450-devicetrees  23aadfb0e2f0d9cf06221f43db132a5999b3fc20  vendor/xiaomi/sm8450-devicetrees
+build          cupid-development/android_kernel_xiaomi_sm8450-build-6.6           76459babcb93f0335ab84bdb42e4aee43e2cade1  vendor/xiaomi/sm8450-build
+module-lists   RisingOS-Revived-devices/android_device_xiaomi_sm8450-common       ed05981d4aa974764294ff6db2fdd00956f73da7  -
