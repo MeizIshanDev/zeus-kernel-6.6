@@ -11,6 +11,7 @@ e6a88aa6b1b4d202e2811daaa4eccf6e8415c253, with these changes for 6.6:
 - DMA buffers are mapped with the _unlocked calls
 - DMA_ATTR_SYS_CACHE_ONLY is gone, so DMA_ATTR_SYS_CACHE is used (no effect here)
 - segment limits are written as plain constants
+- chips without a DSP in every slot are skipped when asking for restart notices
 - format warnings are off, because 6.6 treats them as errors
 Needs patches/devicetrees/0001-fastrpc-nodes.patch.
 ---
@@ -61,10 +62,10 @@ index 71a00a6..70425a5 100644
          includes = [
 diff --git a/qcom/opensource/dsp-kernel/dsp/adsprpc.c b/qcom/opensource/dsp-kernel/dsp/adsprpc.c
 new file mode 100644
-index 0000000..b442b05
+index 0000000..d5aa9b6
 --- /dev/null
 +++ b/qcom/opensource/dsp-kernel/dsp/adsprpc.c
-@@ -0,0 +1,9420 @@
+@@ -0,0 +1,9423 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
@@ -9352,6 +9353,9 @@ index 0000000..b442b05
 +		me->channel[i].subsystemstate = SUBSYSTEM_UP;
 +		me->channel[i].rh_dump_dev = NULL;
 +		me->channel[i].nb.notifier_call = fastrpc_restart_notifier_cb;
++		/* Not every chip has every DSP. 6.6 crashes on a NULL name here. */
++		if (!gcinfo[i].name)
++			continue;
 +		me->channel[i].handle = qcom_register_ssr_notifier(
 +							gcinfo[i].subsys,
 +							&me->channel[i].nb);

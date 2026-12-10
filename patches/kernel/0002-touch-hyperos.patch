@@ -1,0 +1,265 @@
+Make the touch drivers work with the HyperOS vendor
+
+- /dev/xiaomi-touch: HyperOS sends { screen, mode, value } with Xiaomi's mode
+  numbers. The driver read { mode, value }, so every setting became "single tap".
+- fod_press_status: report a finger on the fingerprint spot with the screen on
+  too, and until it lifts. HyperOS's fingerprint service waits for this.
+- Double tap and single tap with the screen off also send KEY_WAKEUP and
+  KEY_GOTO, as Xiaomi's published 5.10 driver does.
+Touch tuning modes this driver doesn't have are accepted and ignored.
+---
+diff --git a/drivers/input/touchscreen/fts_spi/fts.c b/drivers/input/touchscreen/fts_spi/fts.c
+index 0b9822b..2530ec6 100644
+--- a/drivers/input/touchscreen/fts_spi/fts.c
++++ b/drivers/input/touchscreen/fts_spi/fts.c
+@@ -3717,7 +3717,14 @@ static void fts_enter_pointer_event_handler(struct fts_ts_info *info,
+ 	info->last_x[touchId] = x;
+ 	info->last_y[touchId] = y;
+ #ifdef FTS_FOD_AREA_REPORT
+-	if (info->fod_pressed && !fts_is_in_fodarea(x, y)) {
++	/* HyperOS needs to be told about presses while the screen is on as well */
++	if ((eventid >> 4) == (EVT_ID_ENTER_POINT >> 4) && info->resume_bit &&
++	    !info->fod_pressed && fts_is_in_fodarea(x, y)) {
++		info->fod_pressed = true;
++		notify_oneshot_sensor(ONESHOT_SENSOR_FOD_PRESS, 1);
++		logError(1, "%s  %s :  FOD Press :%d\n", tag, __func__,
++			 touchId);
++	} else if (info->fod_pressed && !fts_is_in_fodarea(x, y)) {
+ 		notify_oneshot_sensor(ONESHOT_SENSOR_FOD_PRESS, 0);
+ 		info->fod_pressed = false;
+ 		logError(1, "%s  %s :  FOD Release :%d\n", tag, __func__,
+@@ -4206,6 +4213,7 @@ static void fts_gesture_event_handler(struct fts_ts_info *info,
+ 		} else if (event[2] == GEST_ID_SINGTAP) {
+ 			logError(1, "%s %s: single tap ! \n", tag, __func__);
+ 			notify_oneshot_sensor(ONESHOT_SENSOR_SINGLE_TAP, 1);
++			fts_input_report_key(info, KEY_GOTO);
+ 			goto gesture_done;
+ 		}
+ #endif
+@@ -4215,6 +4223,7 @@ static void fts_gesture_event_handler(struct fts_ts_info *info,
+ 				goto gesture_done;
+ 			logError(1, "%s %s: double tap ! \n", tag, __func__);
+ 			notify_oneshot_sensor(ONESHOT_SENSOR_DOUBLE_TAP, 1);
++			fts_input_report_key(info, KEY_WAKEUP);
+ 			goto gesture_done;
+ 
+ 		case GEST_ID_AT:
+diff --git a/drivers/input/touchscreen/xiaomi/xiaomi_touch.c b/drivers/input/touchscreen/xiaomi/xiaomi_touch.c
+index 74d05ae..c7ad37e 100644
+--- a/drivers/input/touchscreen/xiaomi/xiaomi_touch.c
++++ b/drivers/input/touchscreen/xiaomi/xiaomi_touch.c
+@@ -125,6 +125,31 @@ int unregister_xiaomi_touch_client(enum touch_id touch_id)
+ }
+ EXPORT_SYMBOL_GPL(unregister_xiaomi_touch_client);
+ 
++/*
++ * HyperOS keeps fod_press_status open and expects 1 while a finger is on the
++ * fingerprint spot and 0 when it lifts, with the screen on or off. Presses are
++ * only passed on while fingerprint is enabled.
++ */
++static atomic_t fod_finger_down = ATOMIC_INIT(0);
++static DEFINE_SPINLOCK(fod_lock);
++
++static void fod_press_update(void)
++{
++	struct oneshot_sensor *sensor = oneshot_sensor_map[ONESHOT_SENSOR_FOD_PRESS];
++	unsigned long flags;
++	bool changed;
++	int value;
++
++	spin_lock_irqsave(&fod_lock, flags);
++	value = atomic_read(&fod_finger_down) &&
++		atomic_read(&oneshot_sensor_enabled_requested[ONESHOT_SENSOR_FOD_PRESS]);
++	changed = atomic_xchg(&sensor->pending_event, value) != value;
++	spin_unlock_irqrestore(&fod_lock, flags);
++
++	if (changed && !IS_ERR_OR_NULL(touch_dev))
++		sysfs_notify(&touch_dev->kobj, NULL, sensor->status_name);
++}
++
+ int notify_oneshot_sensor(enum oneshot_sensor_type sensor_type, int value)
+ {
+ 	struct oneshot_sensor *sensor;
+@@ -135,6 +160,11 @@ int notify_oneshot_sensor(enum oneshot_sensor_type sensor_type, int value)
+ 		       sensor_type);
+ 		return -EINVAL;
+ 	}
++	if (sensor_type == ONESHOT_SENSOR_FOD_PRESS) {
++		atomic_set(&fod_finger_down, !!value);
++		fod_press_update();
++		return 0;
++	}
+ 	if (atomic_read(&pocket_disable_gestures)) {
+ 		pr_info("gesture of type %d with value %d ignored due to pocket/nonui mode\n",
+ 			sensor_type, value);
+@@ -200,6 +230,12 @@ static ssize_t oneshot_sensor_status_show(struct device *dev,
+ 	struct oneshot_sensor_attribute *sensor_attribute =
+ 		container_of(attr, struct oneshot_sensor_attribute, dev_attr);
+ 
++	// a fingerprint press lasts until the finger lifts
++	if (sensor_attribute->type == ONESHOT_SENSOR_FOD_PRESS)
++		return snprintf(buf, PAGE_SIZE, "%d\n",
++				atomic_read(&oneshot_sensor_map[sensor_attribute->type]
++						     ->pending_event));
++
+ 	// reading the status resets it to 0
+ 	return snprintf(
+ 		buf, PAGE_SIZE, "%d\n",
+@@ -221,6 +257,21 @@ static ssize_t oneshot_sensor_enabled_show(struct device *dev,
+ 								      ->type]));
+ }
+ 
++static void oneshot_sensor_request(enum oneshot_sensor_type type, bool enable)
++{
++	if (atomic_xchg(&oneshot_sensor_enabled_requested[type], enable) == enable)
++		return;
++
++	cancel_delayed_work_sync(&oneshot_sensor_enable_work);
++	queue_delayed_work(oneshot_sensor_enable_wq, &oneshot_sensor_enable_work,
++			   msecs_to_jiffies(300));
++	if (type == ONESHOT_SENSOR_FOD_PRESS)
++		fod_press_update();
++	if (!IS_ERR_OR_NULL(touch_dev))
++		sysfs_notify(&touch_dev->kobj, NULL,
++			     oneshot_sensor_map[type]->enabled_name);
++}
++
+ static ssize_t oneshot_sensor_enabled_store(struct device *dev,
+ 					    struct device_attribute *attr,
+ 					    const char *arg, size_t count)
+@@ -236,15 +287,7 @@ static ssize_t oneshot_sensor_enabled_store(struct device *dev,
+ 	if (enable < 0 || enable > 1)
+ 		return -EINVAL;
+ 
+-	if (atomic_xchg(
+-		    &oneshot_sensor_enabled_requested[sensor_attribute->type],
+-		    enable) != enable) {
+-		cancel_delayed_work_sync(&oneshot_sensor_enable_work);
+-		queue_delayed_work(oneshot_sensor_enable_wq,
+-				   &oneshot_sensor_enable_work,
+-				   msecs_to_jiffies(300));
+-		sysfs_notify(&dev->kobj, NULL, attr->attr.name);
+-	}
++	oneshot_sensor_request(sensor_attribute->type, enable);
+ 
+ 	return count;
+ }
+@@ -447,35 +490,92 @@ const struct attribute_group *touch_attr_groups[] = {
+ 	NULL,
+ };
+ 
++/*
++ * The HyperOS vendor uses Xiaomi's own interface: { screen, mode, value }, with
++ * the mode numbers below and the result returned in the first int.
++ */
++enum hyperos_touch_mode {
++	HYPEROS_FOD_ENABLE = 10,
++	HYPEROS_AOD_ENABLE = 11,
++	HYPEROS_DOUBLETAP = 14,
++	HYPEROS_FOD_ICON = 16,
++	HYPEROS_NONUI = 17,
++	HYPEROS_MODE_NUM = 20,
++};
++
++#define HYPEROS_SET_CUR_VALUE	0
++#define HYPEROS_GET_CUR_VALUE	1
++#define HYPEROS_GET_MAX_VALUE	4
++#define HYPEROS_RESET_MODE	6
++
++static atomic_t hyperos_values[HYPEROS_MODE_NUM];
++
++static void hyperos_mode_set(int mode, int value)
++{
++	if (mode < 0 || mode >= HYPEROS_MODE_NUM)
++		return;
++	atomic_set(&hyperos_values[mode], value);
++
++	switch (mode) {
++	case HYPEROS_FOD_ENABLE:
++		// 1: unlock, 2: adding a finger, 0/-1: off, 100: no fingers saved
++		oneshot_sensor_request(ONESHOT_SENSOR_FOD_PRESS,
++				       value > 0 && value != 100);
++		break;
++	case HYPEROS_AOD_ENABLE:
++	case HYPEROS_FOD_ICON:
++		oneshot_sensor_request(
++			ONESHOT_SENSOR_SINGLE_TAP,
++			atomic_read(&hyperos_values[HYPEROS_AOD_ENABLE]) > 0 ||
++			atomic_read(&hyperos_values[HYPEROS_FOD_ICON]) > 0);
++		break;
++	case HYPEROS_DOUBLETAP:
++		oneshot_sensor_request(ONESHOT_SENSOR_DOUBLE_TAP, value > 0);
++		break;
++	case HYPEROS_NONUI: {
++		struct xiaomi_touch_interface *interface = interfaces[active_touch_id];
++
++		touch_mode_set(TOUCH_MODE_NONUI_MODE, value);
++		if (interface && interface->set_mode_value)
++			interface->set_mode_value(interface->private,
++						  TOUCH_MODE_NONUI_MODE, value);
++		break;
++	}
++	default:
++		// touch tuning this driver doesn't have
++		break;
++	}
++}
++
+ static long xiaomi_touch_dev_ioctl(struct file *file, unsigned int cmd,
+ 				   unsigned long arg)
+ {
+-	struct touch_mode_request request;
+-	int retval = 0;
++	int request[3];
++	int result = 0;
+ 
+-	if (copy_from_user(&request, (int __user *)arg, sizeof(request)))
++	if (copy_from_user(request, (int __user *)arg, sizeof(request)))
+ 		return -EFAULT;
++	if (request[0] != TOUCH_ID_PRIMARY)
++		return -EINVAL;
+ 
+-	pr_debug("cmd: %d, mode: %d, value: %d\n", _IOC_NR(cmd), request.mode,
+-		 request.value);
++	pr_debug("cmd: %d, mode: %d, value: %d\n", _IOC_NR(cmd), request[1],
++		 request[2]);
+ 
+ 	switch (_IOC_NR(cmd)) {
+-	case TOUCH_MODE_SET:
+-		retval = touch_mode_set(request.mode, request.value);
++	case HYPEROS_SET_CUR_VALUE:
++		hyperos_mode_set(request[1], request[2]);
+ 		break;
+-	case TOUCH_MODE_GET:
+-		request.value = touch_mode_get(request.mode);
+-		if (request.value < 0)
+-			retval = -EINVAL;
+-		else
+-			retval = copy_to_user((int __user *)arg, &request,
+-					      sizeof(request));
++	case HYPEROS_GET_CUR_VALUE ... HYPEROS_GET_MAX_VALUE:
++		if (request[1] >= 0 && request[1] < HYPEROS_MODE_NUM)
++			result = atomic_read(&hyperos_values[request[1]]);
++		break;
++	case HYPEROS_RESET_MODE:
+ 		break;
+ 	default:
+-		retval = -EINVAL;
++		return -EINVAL;
+ 	}
+ 
+-	return retval;
++	return copy_to_user((int __user *)arg, &result, sizeof(result)) ? -EFAULT : 0;
+ }
+ 
+ static const struct file_operations xiaomitouch_dev_fops = {
+@@ -524,6 +624,9 @@ touch_panel_event_callback(enum panel_event_notifier_tag tag,
+ 			 * phantom wakes after suspending again.
+ 			 */
+ 			for (i = 0; i < ONESHOT_SENSOR_TYPE_NUM; i++) {
++				// the finger may still be on the fingerprint spot
++				if (i == ONESHOT_SENSOR_FOD_PRESS)
++					continue;
+ 				if (atomic_xchg(&oneshot_sensor_map[i]
+ 							 ->pending_event,
+ 						0)) {

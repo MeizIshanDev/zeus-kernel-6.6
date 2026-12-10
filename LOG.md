@@ -2,6 +2,45 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-11: build 3 with the empty-slot fix boots on HyperOS 4
+- Same images as build 3 except one byte in `frpc-adsprpc.ko`. Booted in 39 s (build 2
+  took 59 s), slot marked successful, no kernel crash in the first minute.
+- Sensors: 83, the same as on 5.10. `/dev/adsprpc-smd` exists with the right SELinux labels,
+  and the DSP programs connect and no longer retry nonstop.
+- Touch: the driver switched THP off by itself, and the chip's nonstop interrupts are gone.
+  It left the chip's firmware alone, since the version matched.
+- Wi-Fi connected, 8 camera devices listed, all four remote processors running.
+- **Tried by hand:** touch (also after screen off and on), flashlight, speaker, mic, all
+  cameras, auto-rotate, auto-brightness and vibration work. Fingerprint doesn't.
+- Fingerprint cause: HyperOS's `mfp-daemon` waits on `touch_dev/fod_press_status`. The 6.6
+  touch drivers never report a press there while the screen is on.
+- Also found: HyperOS sends touch settings to `/dev/xiaomi-touch` as screen, setting, value,
+  with Xiaomi's numbering (fingerprint 10, single tap 11, double tap 14, pocket 17). The
+  6.6 driver reads setting, value, so every setting turns into "single tap". That should
+  also break double-tap-to-wake and screen-off fingerprint. Confirmed by hand: double
+  tap to wake and single tap are broken.
+- Fix written: `kernel/0002-touch-hyperos`. Both touch drivers compile. Not booted yet.
+- Sleep isn't tested yet. The kernel hadn't suspended once in 11 minutes, with USB plugged in.
+
+## 2026-12-11: build 3 on HyperOS 4: boot loop, cause found
+- Flashed all four images to slot A. It restarted about 3 seconds into each boot, at the
+  Mi logo. Put 5.10 back; all four partitions match.
+- The boot logger and `minidump` both caught it: a NULL pointer crash in
+  `qcom_register_ssr_notifier`, called while `frpc_adsprpc` loads.
+- Cause: the older DSP driver has five DSP slots and this chip has four. It asks for
+  restart notices for the empty slot too, and 6.6 crashes on the missing name.
+- Fix: `modules/0003-fastrpc-hyperos` now skips empty slots. It compiles; not in a full
+  build yet. Made quick test images from build 3, with the same loop stopped at four by
+  changing one byte in `frpc-adsprpc.ko`. Not flashed yet.
+
+## 2026-12-11: build 3, with the Wi-Fi, touch and DSP fixes: passed
+- Run: https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/48630474747 (46 minutes)
+- All six patches applied. `check_payload.py` found no problems.
+- Read back from the build: `frpc-adsprpc.ko` is the older driver, the zeus `dtbo` entry
+  has the `l2` touch firmware and `fts,support-thp-fw`, and both Waipio device trees have
+  the 19 old-style context banks.
+- The flashable images were made, read back and checked. Not flashed yet.
+
 ## 2026-12-11: fixes for touch and the DSP link (not built or booted yet)
 - **Tested by hand on 6.6:** touch, sound, microphone and flashlight don't work. Wi-Fi and
   the buttons do.
