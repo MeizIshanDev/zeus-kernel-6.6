@@ -2,6 +2,20 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-11: sleep doesn't work yet, cause found
+- Tested on HyperOS 4 with the build 3 test images, screen off and USB unplugged. 26
+  suspend attempts, 0 successes.
+- 20 of the 26 were cancelled by `epoll_health@2.1-serv_file:NETLINK`, the battery service
+  waking up for a uevent. The others were Wi-Fi being busy or other wake sources.
+- A temporary kernel trace showed where the uevent comes from: the UFS storage reports
+  "power on or reset" as it goes to sleep, and the SCSI layer announces that. In all 7
+  traced attempts that this blocked, the battery service woke within 0.4 ms of it.
+- Fix: `kernel/0003-ufs-suspend` doesn't send the event for storage that resets as a normal
+  part of sleeping. It compiles. Not built or booted yet.
+- Not checked: whether 5.10 sends the same event, and how well 5.10 sleeps on this phone.
+- `minetd` and `millet_monitor` keep restarting every few seconds, because kernel features
+  they need are missing. That uses some power while the phone is awake.
+
 ## 2026-12-11: build 3 with the empty-slot fix boots on HyperOS 4
 - Same images as build 3 except one byte in `frpc-adsprpc.ko`. Booted in 39 s (build 2
   took 59 s), slot marked successful, no kernel crash in the first minute.
@@ -20,7 +34,7 @@ Newest first. Every build, change, test and failure goes here.
   also break double-tap-to-wake and screen-off fingerprint. Confirmed by hand: double
   tap to wake and single tap are broken.
 - Fix written: `kernel/0002-touch-hyperos`. Both touch drivers compile. Not booted yet.
-- Sleep isn't tested yet. The kernel hadn't suspended once in 11 minutes, with USB plugged in.
+- Sleep is broken, see the entry above.
 
 ## 2026-12-11: build 3 on HyperOS 4: boot loop, cause found
 - Flashed all four images to slot A. It restarted about 3 seconds into each boot, at the

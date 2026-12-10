@@ -1,0 +1,32 @@
+Let the phone sleep: no uevent when UFS resets during suspend
+
+Putting UFS to sleep makes it report "power on or reset". The SCSI layer sent a
+uevent for that, which woke HyperOS's health service and aborted nearly every
+suspend. The log message was already skipped in this case; now the event is too.
+---
+diff --git a/drivers/scsi/scsi_error.c b/drivers/scsi/scsi_error.c
+index 2e7a920..c680bdf 100644
+--- a/drivers/scsi/scsi_error.c
++++ b/drivers/scsi/scsi_error.c
+@@ -495,14 +495,17 @@ static void scsi_report_sense(struct scsi_device *sdev,
+ 		}
+ 
+ 		if (sshdr->asc == 0x29) {
+-			evt_type = SDEV_EVT_POWER_ON_RESET_OCCURRED;
+ 			/*
+-			 * Do not print message if it is an expected side-effect
+-			 * of runtime PM.
++			 * Do not print message or send an event if it is an
++			 * expected side-effect of PM. UFS does this on every
++			 * suspend, and the event wakes Android's health service,
++			 * which aborts the suspend.
+ 			 */
+-			if (!sdev->silence_suspend)
++			if (!sdev->silence_suspend) {
++				evt_type = SDEV_EVT_POWER_ON_RESET_OCCURRED;
+ 				sdev_printk(KERN_WARNING, sdev,
+ 					    "Power-on or device reset occurred\n");
++			}
+ 		}
+ 
+ 		if (sshdr->asc == 0x2a && sshdr->ascq == 0x01) {
