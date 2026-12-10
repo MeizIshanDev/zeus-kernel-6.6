@@ -1,0 +1,33 @@
+zeus: use HyperOS's touch firmware, with THP switched off
+
+HyperOS puts st_fts_l2.ftb on the touch chip. It starts in THP mode, sending raw
+frames for the phone to work out touches, which this driver doesn't pass on. With
+fts,support-thp-fw and no fts,support-thp, the driver tells the chip to work out
+touches itself, at start and on every screen wake.
+---
+diff --git a/qcom/zeus-sm8450.dtsi b/qcom/zeus-sm8450.dtsi
+index ae33eb8..af55c43 100644
+--- a/qcom/zeus-sm8450.dtsi
++++ b/qcom/zeus-sm8450.dtsi
+@@ -138,9 +138,11 @@
+ 		fts,fod-y-size = <2660>;
+ 		fts,support-fod;
+ 		fts,support-vsync-mode;
++		/* HyperOS puts THP firmware on the chip, and this driver has to switch THP off. */
++		fts,support-thp-fw;
+ 		spi-max-frequency = <12000000>;
+ 		fts,support-super-resolution = <1>;
+-		fts,default-fw-name = "st_fts_l1.ftb";
++		fts,default-fw-name = "st_fts_l2.ftb";
+ 		fts,config-array-size = <1>;
+ 		fts,touch-follow-performance-def = <3>;
+ 		fts,touch-tap-sensitivity-def = <4>;
+@@ -190,7 +192,7 @@
+ 								  4 15 1 120 2 15>;
+ 		fts,cfg_0 {
+ 			fts,tp-vendor = <0x38>;
+-			fts,fw-name = "st_fts_l1.ftb";
++			fts,fw-name = "st_fts_l2.ftb";
+ 			fts,limit-name = "stm_fts_production_limits.csv";
+ 		};
+ 	};

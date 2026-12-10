@@ -1,7 +1,7 @@
 # Going back to 5.10
 
 **Steps 1 to 3 rehearsed on 2026-12-10**, by flashing 5.10 over itself on a working phone.
-Not tested: going back from a 6.6 that won't boot, and the `super.img` fallback.
+Used for real the same day, after a 6.6 boot loop. Not tested: the `super.img` fallback.
 
 You need a folder with the phone's own 5.10 images: `boot.img`, `vendor_boot.img`,
 `dtbo.img`, `vendor_dlkm.img`, and a full `super.img` as the last resort. Commands

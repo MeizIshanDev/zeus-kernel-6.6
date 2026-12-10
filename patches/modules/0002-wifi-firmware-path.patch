@@ -1,0 +1,23 @@
+diff --git a/qcom/opensource/wlan/platform/cnss2/main.c b/qcom/opensource/wlan/platform/cnss2/main.c
+index 6053839..7fe7ce1 100644
+--- a/qcom/opensource/wlan/platform/cnss2/main.c
++++ b/qcom/opensource/wlan/platform/cnss2/main.c
+@@ -7268,12 +7268,12 @@ static void cnss_get_pm_domain_info(struct cnss_plat_data *plat_priv)
+ 
+ static bool cnss_use_fw_path_with_prefix(struct cnss_plat_data *plat_priv)
+ {
+-	return (of_property_read_bool(plat_priv->plat_dev->dev.of_node,
+-				      "qcom,converged-dt") ||
+-		of_property_read_bool(plat_priv->plat_dev->dev.of_node,
+-				      "qcom,same-dt-multi-dev") ||
+-		of_property_read_bool(plat_priv->plat_dev->dev.of_node,
+-				      "qcom,multi-wlan-exchg"));
++	/*
++	 * The HyperOS vendor keeps the Wi-Fi firmware straight in image/, not in
++	 * image/qca6490/. The 5.10 driver fell back to that by itself, but the
++	 * fallback isn't built on 6.2 and newer.
++	 */
++	return false;
+ }
+ 
+ static const struct platform_device_id cnss_platform_id_table[] = {

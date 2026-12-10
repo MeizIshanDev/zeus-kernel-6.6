@@ -2,7 +2,77 @@
 
 Newest first. Every build, change, test and failure goes here.
 
-## 2026-12-10: changes for build 2 (not built yet)
+## 2026-12-11: fixes for touch and the DSP link (not built or booted yet)
+- **Tested by hand on 6.6:** touch, sound, microphone and flashlight don't work. Wi-Fi and
+  the buttons do.
+- Touch cause: the touch chip runs HyperOS's firmware, which starts in THP mode and sends
+  raw frames. Our driver doesn't pass those on, so it only saw empty events, about 3,300
+  interrupts a second. Sending the driver's own "THP off" commands by hand stopped that,
+  and touch worked until the screen went off. Fix: `devicetrees/0002-zeus-touch`.
+- Flashlight cause: the camera service crashes in `libSNPE` while checking whether the DSP
+  is available. Sensors have the same missing DSP link. Sound probably does too: the audio
+  helper can't connect, and the audio DSP crashed once, 565 s after boot.
+- Fix: `modules/0003-fastrpc-hyperos` brings back the older fastrpc driver, and
+  `devicetrees/0001-fastrpc-nodes` describes the DSPs the way it expects.
+- Checked on the PC: the driver compiles against the pinned 6.6 source, all 154 kernel
+  functions it needs exist in build 2, and the device trees compile with the same 19
+  context banks as 5.10. All patches apply to the pinned sources.
+- Put 5.10 back; all four partitions match. On 5.10 Android lists 83 sensors.
+
+## 2026-12-11: 6.6 boots on HyperOS 4 (build 2 + Wi-Fi fix)
+- Flashed build 2 again, with `cnss2.ko` edited by hand to do what
+  `patches/modules/0002-wifi-firmware-path.patch` does. The patch itself isn't built yet.
+- Android finished starting 59 s after the reboot. The slot is marked successful.
+  Watched for about 3 minutes: no restart, no kernel oops.
+- Seen working over adb: Wi-Fi (connected), Bluetooth on, display at 120 Hz, all four
+  remote processors running, sound card and GPU present, 8 camera devices listed,
+  `disp_count` readable by HyperOS.
+- Not tried by hand yet: touch, sound, calls, camera, fingerprint, NFC, GPS, sleep. No SIM in.
+- **Broken: sensors.** Android lists 2 (proximity and touch). Cause: our DSP driver
+  (`dsp-kernel/dsp/fastrpc.c`) creates `/dev/fastrpc-*` and has new ioctls. HyperOS's
+  `libadsprpc.so` opens `/dev/adsprpc-smd` and the like. `sscrpcd`, `adsprpcd` and
+  `audioadsprpcd` all fail and retry nonstop; `sscrpcd` alone used 18% of a core.
+  A rename isn't enough, because the commands differ as well.
+- Plan: port the older `adsprpc.c` driver. LineageOS `android_kernel_oneplus_sm8650-modules`
+  (Linux 6.1) still has it. Its device tree needs have not been checked.
+- Minor: `minetd` restarts every 5 s, because its netlink family isn't in this kernel.
+  `rmnet_shs` is still refused with permission denied.
+- `phone/bootlog.sh` was tested for 10 s on 5.10: its log was on disk, and the rest of
+  `logdump` was unchanged.
+
+## 2026-12-10: first 6.6 boot on HyperOS 4 (build 2): boot loop, cause found
+- Flashed build 2's `vendor_dlkm`, `boot`, `vendor_boot` and `dtbo` to slot A. It stuck at
+  the Mi logo and restarted, over and over. No USB.
+- The boot logger worked: 7 boots read back. All 7 crash dumps in `minidump` end with
+  `Kernel panic: subsys-restart: Resetting the SoC wlan crashed`.
+- Cause: the Wi-Fi driver asks for `qca6490/amss20.bin`, but HyperOS has `amss20.bin`
+  with no folder. The 5.10 driver falls back to that path. The 6.6 driver only builds
+  the fallback for kernels older than 6.2, and a failed Wi-Fi start panics the phone.
+- Fix: `patches/modules/0002-wifi-firmware-path.patch`. Not built or booted yet.
+- It got a long way first: `/data` mounted, KernelSU ran and vendor services started.
+- The Android log was missing because HyperOS rolls `/data` back when a boot fails.
+  `phone/bootlog.sh` now writes to `logdump` instead (128 to 256 MiB).
+- Also seen, not fatal: `rmnet_shs` refused to load (permission denied), and no
+  `can-raw`, `can-gw`, `can-bcm` or `sla` modules.
+- Restored 5.10 as in `docs/restore.md`. It booted, and all four partitions match. Slot A
+  had been marked unbootable after the loop; it is marked good again.
+
+## 2026-12-10: build 2, boot logger and disp_count: passed
+- Run: https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/48556510667 (51 minutes)
+- Version `6.6.163-android15-8-ge53c60921b0f-4k`. The hash is a temporary commit made
+  during the build: the pinned source plus our patches. It isn't in any public repo.
+- `check_payload.py` found no problems. Same kernel config, device trees and module
+  names as build 1. The logger is in the kernel and `disp_count` is in `msm_drm`.
+- Flashable images made and read back. The kernel command line has `zeus_log=1`.
+- Not flashed or booted.
+
+| File | SHA-256 |
+|---|---|
+| `Image` | `5ab74b449c2d2e7a1757d0fbf4dad71a9be8c36e1058fc87ff26b13618ceb3ab` |
+| `dtb` | `959af4d5bf4ca71988a2b00719e4da876f59c723a93f1dd08080a2d93b33a96f` |
+| `dtbo.img` | `71e9ee29697f0060dd288b350de7bcb614ca08674417f87bac933cf7c393bb53` |
+
+## 2026-12-10: changes for build 2
 - Boot log (`zeus-log` patch): saves the kernel log to the `logdump` partition
   about four times a second, so a boot that hangs can be read back on 5.10 with
   `scripts/read_log.py`. On only with `zeus_log=1`, which `make_images.py` adds.
@@ -20,7 +90,7 @@ Newest first. Every build, change, test and failure goes here.
 - No log on the screen: the panel needs the display driver to refresh it, so nothing
   can be shown before that loads, and Android takes over the screen after.
 - Checked by running both new files on the PC with stand-in kernel functions, and by
-  applying the patches to the pinned source. Not compiled for the phone yet.
+  applying the patches to the pinned source.
 
 ## 2026-12-10: restore to 5.10 rehearsed: passed
 - Flashed the phone's own 5.10 `boot`, `vendor_boot` and `dtbo` from the bootloader,
