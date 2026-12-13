@@ -45,6 +45,7 @@ rm -rf "$dist" "$payload" "$logs"
 mkdir -p "$logs" "$outdir"
 {
   echo "built on $(uname -srm), $(nproc) threads, $(free -g | awk '/Mem/{print $2}') GB RAM"
+  echo "network: $(ip route get 1.1.1.1 2> /dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") print $(i + 1)}' | head -1)"
   echo "repo commit $(git -C "$here" rev-parse HEAD)$(git -C "$here" diff --quiet HEAD || echo ' + uncommitted changes')"
   date
 } | tee "$logs/host.txt"
@@ -53,18 +54,97 @@ echo "== Check the scripts"
 (cd "$here" && python3 -m unittest discover tests)
 for f in "$here"/scripts/*.sh; do bash -n "$f"; done
 
+# Every 20 s while downloading: how much came in over the network, how fast,
+# and how much disk the work folder has grabbed. Goes to the screen and the log.
+rx() { awk -F'[: ]+' 'NR > 2 && $2 != "lo" { s += $3 } END { print s + 0 }' /proc/net/dev; }
+used() { df -B1 --output=used "$work" | tail -1 | tr -dc 0-9; }
+progress() {
+  local t0=$(date +%s) r0=$(rx) d0=$(used) rp=$(rx) tp=$(date +%s)
+  while sleep 20; do
+    local now=$(date +%s) r=$(rx) d=$(used)
+    printf '\n[progress] %dm%02ds: %s downloaded, %s/s right now, %s/s average, work folder +%s, %s free\n' \
+      $(( (now - t0) / 60 )) $(( (now - t0) % 60 )) \
+      "$(numfmt --to=iec $((r - r0)))" "$(numfmt --to=iec $(( (r - rp) / (now - tp) )))" \
+      "$(numfmt --to=iec $(( (r - r0) / (now - t0 + 1) )))" "$(numfmt --to=iec $((d - d0)))" \
+      "$(df -h --output=avail "$work" | tail -1 | xargs)" | tee -a "$logs/sync.log"
+    rp=$r tp=$now
+  done
+}
+
 echo "== Download sources (log: $logs/sync.log)"
-"$here/scripts/sync.sh" "$work" 2>&1 | tee "$logs/sync.log"
+echo "Sources: see sources.lock (GitHub, pinned commits) and the project list below (Google's AOSP servers)."
+echo "If it fails, just run the same command again: finished downloads are kept."
+echo "On a slow or unstable connection, try: ZEUS_JOBS=2 scripts/build-local.sh $name"
+export ZEUS_VERBOSE=1
+progress &
+ticker=$!
+trap 'kill $ticker 2> /dev/null' EXIT
+sync_start=$(date +%s)
+if ! "$here/scripts/sync.sh" "$work" 2>&1 | tee -a "$logs/sync.log"; then
+  kill $ticker 2> /dev/null
+  echo
+  echo "Download failed after $(( ($(date +%s) - sync_start) / 60 )) minutes. Last lines:"
+  tail -25 "$logs/sync.log"
+  echo
+  echo "Run the same command again to continue. Send $logs/sync.log if it keeps failing."
+  exit 1
+fi
+kill $ticker 2> /dev/null
+echo "download took $(( ($(date +%s) - sync_start) / 60 )) minutes" | tee -a "$logs/host.txt"
 cp "$work/platform-resolved.xml" "$logs/"
 
+# Every 30 s while building: what Bazel is doing, how long the build has run, and
+# an estimate of the time left. The estimate uses how long each phase took on
+# GitHub (build 5, 4 cores, 46 min) and adjusts to this PC as phases finish.
+# Phase:      setup   kernel  modules  finish   (seconds on GitHub)
+ref=(         760     1411    527      60 )
+phase_names=("setup (sources, configs, headers)" "compiling the kernel" "compiling the modules" "finishing (depmod, copying)")
+fmt() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
+build_progress() {
+  local t0=$(date +%s) cur=0 cur_start=$(date +%s) done_ref=0 done_real=0
+  # first guess: GitHub had 4 threads; compiling doesn't scale fully, so at most 4x faster
+  local f100=$(( 400 / $(nproc) )); [ $f100 -lt 25 ] && f100=25; [ $f100 -gt 100 ] && f100=100
+  while sleep 30; do
+    local now=$(date +%s) line step="" what="" ph=$cur
+    line=$(grep -aE '^\[[0-9,]+ / [0-9,]+\]' "$logs/build.log" 2> /dev/null | tail -1 || true)
+    if [ -n "$line" ]; then
+      step=$(echo "$line" | sed -E 's/^\[([0-9,]+) \/ ([0-9,]+)\].*/\1 of \2/')
+      what=$(echo "$line" | sed -E 's/^\[[0-9,]+ \/ [0-9,]+\] //' | cut -c1-110)
+      case "$line" in
+        *"Building kernel ("*) ph=1 ;;
+        *"external kernel module"*|*"Running depmod"*|*"Repackaging modules"*) ph=2 ;;
+      esac
+    fi
+    grep -qa "INFO: Build completed" "$logs/build.log" 2> /dev/null && ph=3
+    while [ $ph -gt $cur ]; do   # a phase finished: learn this PC's speed
+      done_ref=$((done_ref + ref[cur])); done_real=$((done_real + now - cur_start))
+      f100=$(( done_real * 100 / done_ref )); [ $f100 -lt 10 ] && f100=10
+      cur=$((cur + 1)); cur_start=$now
+    done
+    local left=$(( ref[cur] * f100 / 100 - (now - cur_start) )); [ $left -lt 30 ] && left=30
+    local i; for ((i = cur + 1; i < 4; i++)); do left=$((left + ref[i] * f100 / 100)); done
+    printf '\n[build] %s so far | phase %d of 4: %s (%s in it) | about %s left (speed vs GitHub: %d%%)\n' \
+      "$(fmt $((now - t0)))" $((cur + 1)) "${phase_names[cur]}" "$(fmt $((now - cur_start)))" "$(fmt $left)" $((10000 / f100))
+    [ -n "$step" ] && printf '[build] Bazel step %s, now: %s\n' "$step" "$what"
+    printf '[build] RAM %s used of %s, CPU load %s (%s threads), %s disk free\n' \
+      "$(free -h | awk '/Mem/{print $3}')" "$(free -h | awk '/Mem/{print $2}')" \
+      "$(cut -d' ' -f1 /proc/loadavg)" "$(nproc)" "$(df -h --output=avail "$work" | tail -1 | xargs)"
+  done
+}
+
 echo "== Build (log: $logs/build.log)"
+echo "GitHub's 4-core runner took 46 minutes for this. Here: a status every 30 s."
+echo "The first minutes are quiet while Bazel loads (about 100 packages, 115,000 targets)."
+build_progress &
+ticker=$!
 ( while sleep 60; do
     echo "$(date +%T) $(free -m | awk '/Mem/{m=$3} /Swap/{s=$3} END{print "ram " m " MiB, swap " s " MiB"}'), disk $(df -h --output=used,avail "$work" | tail -1 | xargs)" >> "$logs/resources.log"
   done ) &
 monitor=$!
-trap 'kill $monitor 2> /dev/null' EXIT
+trap 'kill $monitor $ticker 2> /dev/null' EXIT
 start=$(date +%s)
 "$here/scripts/build.sh" "$work" "$dist" 2>&1 | tee "$logs/build.log"
+kill $ticker 2> /dev/null
 echo "build took $(( ($(date +%s) - start) / 60 )) minutes" | tee -a "$logs/host.txt"
 
 echo "== Pack"

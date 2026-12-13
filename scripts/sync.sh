@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Download the build tools and the pinned sources, then apply our patches.
 # usage: sync.sh <workdir>
+# ZEUS_VERBOSE=1 shows where everything comes from and download progress, and
+# retries failed downloads (scripts/build-local.sh sets it). ZEUS_JOBS sets how
+# many projects download at once (default 8; fewer helps on a weak connection).
 set -euo pipefail
 [ $# = 1 ] || { echo "usage: $0 <workdir>" >&2; exit 2; }
 
@@ -16,7 +19,23 @@ lock() {
   [ -n "$value" ] || { echo "sources.lock has no entry for $1" >&2; exit 1; }
   echo "$value"
 }
-raw() { curl -fsSL --retry 5 "https://raw.githubusercontent.com/$(lock "$1" 2)/$(lock "$1" 3)/$2"; }
+verbose=${ZEUS_VERBOSE:-0}
+jobs=${ZEUS_JOBS:-8}
+say() { [ "$verbose" = 1 ] && echo "$@" >&2 || true; }
+raw() {
+  local url="https://raw.githubusercontent.com/$(lock "$1" 2)/$(lock "$1" 3)/$2"
+  say "  downloading $url"
+  curl -fsSL --retry 5 --retry-all-errors "$url"
+}
+# retry <tries> <command...>
+retry() {
+  local n=$1 i; shift
+  for ((i = 1; i <= n; i++)); do
+    "$@" && return 0
+    [ $i -lt $n ] && { echo "  failed (try $i of $n), trying again in $((i * 15)) s" >&2; sleep $((i * 15)); }
+  done
+  return 1
+}
 
 echo "== Build tools"
 mkdir -p "$work/manifest"
@@ -27,8 +46,23 @@ git -C "$work/manifest" add default.xml
 git -C "$work/manifest" -c user.name=build -c user.email=build@localhost \
   commit -q --allow-empty -m "platform manifest"
 cd "$work"
+if [ "$verbose" = 1 ]; then
+  count=$(grep -c '<project ' "$work/manifest/default.xml")
+  echo "  $count projects from https://android.googlesource.com (Kleaf, clang, Bazel and other build tools)"
+  echo "  as listed by https://github.com/$(lock platform 2)/blob/$(lock platform 3)/snippets/kernel-6.6.xml"
+  echo "  this is the big download (several GB); a repeated run only fetches what's missing"
+  python3 - "$work/manifest/default.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+for p in ET.parse(sys.argv[1]).getroot().findall("project"):
+    print(f"    {p.get('name')}  ->  {p.get('path')}")
+PY
+fi
 repo init -q -u "file://$work/manifest" -b main --depth=1 --no-clone-bundle
-repo sync -q -c -j8 --no-tags --no-clone-bundle --force-sync --fail-fast
+if [ "$verbose" = 1 ]; then
+  retry 4 repo sync -c -j"$jobs" --no-tags --no-clone-bundle --force-sync --retry-fetches=5
+else
+  repo sync -q -c -j8 --no-tags --no-clone-bundle --force-sync --fail-fast
+fi
 # The tools follow branches upstream, so record what this build really used.
 repo manifest -r -o "$work/platform-resolved.xml"
 
@@ -38,7 +72,13 @@ for name in kernel modules devicetrees build; do
   commit=$(lock "$name" 3)
   rm -rf "$dir"
   git init -q "$dir"
-  git -C "$dir" fetch -q --depth=1 "https://github.com/$(lock "$name" 2).git" "$commit"
+  url="https://github.com/$(lock "$name" 2).git"
+  say "  fetching $url at $commit"
+  if [ "$verbose" = 1 ]; then
+    retry 4 git -C "$dir" fetch --progress --depth=1 "$url" "$commit"
+  else
+    git -C "$dir" fetch -q --depth=1 "$url" "$commit"
+  fi
   git -C "$dir" checkout -q FETCH_HEAD
   [ "$(git -C "$dir" rev-parse HEAD)" = "$commit" ] || { echo "$name: wrong commit" >&2; exit 1; }
   echo "$name $commit"
