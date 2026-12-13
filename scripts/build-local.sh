@@ -80,14 +80,16 @@ for f in "$here"/scripts/*.sh; do bash -n "$f"; done
 # and how much disk the work folder has grabbed. Goes to the screen and the log.
 rx() { awk -F'[: ]+' 'NR > 2 && $2 != "lo" { s += $3 } END { print s + 0 }' /proc/net/dev; }
 used() { df -B1 --output=used "$work" | tail -1 | tr -dc 0-9; }
+# sizes for humans; numfmt reads a leading minus as an option, so handle it here
+human() { if [ "$1" -lt 0 ]; then echo "-$(numfmt --to=iec -- $((-$1)))"; else numfmt --to=iec -- "$1"; fi; }
 progress() {
   local t0=$(date +%s) r0=$(rx) d0=$(used) rp=$(rx) tp=$(date +%s)
   while sleep 20; do
     local now=$(date +%s) r=$(rx) d=$(used)
-    printf '\n[progress] %dm%02ds: %s downloaded, %s/s right now, %s/s average, work folder +%s, %s free\n' \
+    printf '\n[progress] %dm%02ds: %s downloaded, %s/s right now, %s/s average, work folder %s, %s free\n' \
       $(( (now - t0) / 60 )) $(( (now - t0) % 60 )) \
-      "$(numfmt --to=iec $((r - r0)))" "$(numfmt --to=iec $(( (r - rp) / (now - tp) )))" \
-      "$(numfmt --to=iec $(( (r - r0) / (now - t0 + 1) )))" "$(numfmt --to=iec $((d - d0)))" \
+      "$(human $((r - r0)))" "$(human $(( (r - rp) / (now - tp) )))" \
+      "$(human $(( (r - r0) / (now - t0 + 1) )))" "$(human $((d - d0)))" \
       "$(df -h --output=avail "$work" | tail -1 | xargs)" | tee -a "$logs/sync.log"
     rp=$r tp=$now
   done

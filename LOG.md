@@ -2,6 +2,37 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-14: camera on ColorOS + 6.6; OPLUS modules start with shell-temp
+- Camera: with `blocklist camera`, nothing loads `wl2866d_ldo` (camera power chip), the
+  only one of `camera.ko`'s 35 dependencies not already loaded, so `insmod camera.ko`
+  fails on unknown symbols. The user's `zeus_cos_unicorn_vendor` module now uses
+  Android's `/system/bin/modprobe -d /vendor_dlkm/lib/modules camera` on 6.x (BusyBox's
+  modprobe has no `-d`) and takes the unicorn stack. 8 cameras listed. The module's
+  original script is kept as `post-fs-data.sh.bak` on the phone and in
+  `backups/zeus-2026-12-13-coloros17/`. Not in this repo (it's the user's module).
+- Camera app (MiuiCamera, from the user's `zeus_cos_leica` overlay on
+  `/system_ext/priv-app`) then crashed: apps got ENOENT for its APK while root could read
+  it. Cause: this kernel's KernelSU-Next + SUSFS 2.4.0 marks module mounts with ids
+  >= 2000000000 and, for apps whose profile says "umount modules" (the default for
+  non-root apps), skips those mounts in path lookups (`fs/namespace.c`). So apps saw the
+  original folder. Fix (user setting, no kernel change): "Umount modules by default" off
+  in the manager. The camera works now.
+- Manager: the kernel accepts SukiSU-Ultra v4.2.1-r2 or SukiSU-Nova v3.0.0 (same key);
+  the phone had Ultra v4.1.3, which didn't work. The SukiSU repo now only has Nova
+  v3.0.0 (`com.sukisu.nova`); installed it after checking its v2 signing certificate
+  (size 0x35c, sha256 `947ae944...`) matches the kernel's list, the user removed Ultra,
+  and the kernel crowned Nova.
+- Build 6 (https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/49161359304)
+  flashed with `--coloros` images: boots in 82 s, and the kernel logged
+  `spm_lvl 5 asked for, using 3` when the vendor set the storage level.
+- OPLUS modules: source is OnePlus's OnePlus 13 tree (6.6, `sm8750_b_16.0.0_oneplus_13`
+  @ `d50b305f`), fetched sparse and shallow (only `oplus/paths.txt`, a few MB). Our own
+  `oplus/BUILD.bazel` replaces OnePlus's Bazel files, `patches/build/0001` adds the
+  modules to the build, `oplus/modules.load` loads them at boot.
+- First module: `horae_shell_temp` (`/proc/shell-temp`, which ColorOS's horae writes
+  and reads). Test-compiled against our 6.6 tree in WSL: builds unchanged, and all 28
+  symbols it uses are on the GKI export lists. Not built in Kleaf yet.
+
 ## 2026-12-14: sleep freeze cause found: UFS doesn't come back from suspend level 5
 - Run 6 (ColorOS, build 5): after Android's own sleep the screen wouldn't wake, but USB
   and the kernel were alive, so the log could be read from memory

@@ -1,0 +1,2 @@
+# OPLUS modules loaded at boot, after the vendor modules. Built from oplus/BUILD.bazel.
+horae_shell_temp

@@ -96,6 +96,32 @@ for name in kernel modules devicetrees build; do
   fi
 done
 
+echo "== OPLUS modules (OnePlus 13 source, only the folders in oplus/paths.txt)"
+dir=$platform/$(lock oplus 4)
+commit=$(lock oplus 3)
+url="https://github.com/$(lock oplus 2).git"
+rm -rf "$dir"
+git init -q "$dir"
+grep -vE '^[[:space:]]*(#|$)' "$here/oplus/paths.txt" > "$work/oplus-paths.txt"
+git -C "$dir" sparse-checkout set --no-cone --stdin < "$work/oplus-paths.txt"
+say "  fetching $url at $commit"
+retry 4 git -C "$dir" fetch -q --depth=1 --filter=blob:none "$url" "$commit"
+git -C "$dir" checkout -q FETCH_HEAD
+[ "$(git -C "$dir" rev-parse HEAD)" = "$commit" ] || { echo "oplus: wrong commit" >&2; exit 1; }
+echo "oplus $commit"
+while read -r path; do
+  [ -d "$dir/$path" ] || { echo "oplus: $path is not in the OnePlus source" >&2; exit 1; }
+  echo "  $path"
+done < "$work/oplus-paths.txt"
+# OnePlus's Bazel files need OnePlus's build macros; ours replace them.
+find "$dir" -path "$dir/.git" -prune -o \( -name BUILD.bazel -o -name BUILD -o -name '*.bzl' \) -type f -print -exec rm -f {} +  | sed 's|^|  removed |'
+cp "$here/oplus/BUILD.bazel" "$dir/BUILD.bazel"
+for patch in "$here/patches/oplus"/*.patch; do
+  [ -e "$patch" ] || continue
+  echo "  applying $(basename "$patch")"
+  git -C "$dir" apply "$patch"
+done
+
 echo "== Module lists"
 mkdir -p "$work/module-lists"
 for f in modules.load modules.load.vendor_boot modules.load.recovery modules.blocklist modules.blocklist.system_dlkm; do

@@ -1,14 +1,20 @@
 Our changes to the kernel sources, one purpose per file.
 
 Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
-`modules`, `devicetrees` or `build`), for example
+`modules`, `devicetrees`, `build` or `oplus`), for example
 `patches/modules/0001-add-disp-count.patch`. They are applied in name order.
 
 - `kernel/0001-zeus-log`: saves the kernel log to storage, for boots that hang
 - `kernel/0002-touch-hyperos`: fingerprint presses, double tap and single tap, using HyperOS's touch settings
 - `kernel/0003-ufs-suspend`: stops a storage event from cancelling sleep
+- `kernel/0004-ufs-spm-level`: keeps storage at sleep level 3, because it doesn't come back from 5
 - `modules/0001-disp-count`: the `disp_count` node the HyperOS vendor expects
 - `modules/0002-wifi-firmware-path`: looks for the Wi-Fi firmware where HyperOS keeps it
 - `modules/0003-fastrpc-hyperos`: the older DSP driver, which HyperOS programs can talk to
 - `devicetrees/0001-fastrpc-nodes`: describes the DSPs the way that driver expects
 - `devicetrees/0002-zeus-touch`: lets the touch chip work out touches itself
+- `build/0001-oplus-modules`: builds the OPLUS modules from `oplus/BUILD.bazel`
+
+The OPLUS modules come from OnePlus's OnePlus 13 source (`sources.lock` entry `oplus`).
+Only the folders in `oplus/paths.txt` are downloaded, our `oplus/BUILD.bazel` replaces
+OnePlus's build files, and `oplus/modules.load` says which load at boot.

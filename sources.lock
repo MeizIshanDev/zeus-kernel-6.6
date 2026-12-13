@@ -7,4 +7,5 @@ kernel         RisingOS-Revived-devices/android_kernel_xiaomi_sm8450            
 modules        RisingOS-Revived-devices/android_kernel_xiaomi_sm8450-modules      d51a0c9c9fe47533129dc322422a20a0e582cfea  vendor/xiaomi/sm8450-modules
 devicetrees    RisingOS-Revived-devices/android_kernel_xiaomi_sm8450-devicetrees  23aadfb0e2f0d9cf06221f43db132a5999b3fc20  vendor/xiaomi/sm8450-devicetrees
 build          cupid-development/android_kernel_xiaomi_sm8450-build-6.6           76459babcb93f0335ab84bdb42e4aee43e2cade1  vendor/xiaomi/sm8450-build
+oplus          OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750    d50b305f7da9e14715a25120a4ac7b1a4b8b97c3  vendor/oplus-sm8750
 module-lists   RisingOS-Revived-devices/android_device_xiaomi_sm8450-common       ed05981d4aa974764294ff6db2fdd00956f73da7  -

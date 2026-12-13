@@ -14,6 +14,7 @@ mkdir -p "$3"
 out=$(cd "$3" && pwd)
 lists=$work/module-lists
 tools=$work/kernel/platform/kernel-6.6/prebuilts/kernel-build-tools/linux-x86/bin
+here=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -53,7 +54,8 @@ modules "$out/vendor_boot_modules" lib/modules "$tmp/boot.load" "$tmp/boot.load"
 
 find "$dist" -maxdepth 1 -name '*.ko' -printf '%f\n' | sed 's/\.ko$//' | sort > "$tmp/all"
 # Vendor order first: msm_sysstats has to load before the others.
-{ names "$lists/modules.load"; names "$system_list"; } | awk '!seen[$0]++' > "$tmp/dlkm.load"
+# Then GKI's system_dlkm modules, then ours (oplus/modules.load).
+{ names "$lists/modules.load"; names "$system_list"; names "$here/oplus/modules.load"; } | awk '!seen[$0]++' > "$tmp/dlkm.load"
 modules "$out/vendor_dlkm_modules" vendor_dlkm/lib/modules "$tmp/all" "$tmp/dlkm.load"
 cat "$lists/modules.blocklist" "$lists/modules.blocklist.system_dlkm" > "$out/vendor_dlkm_modules/modules.blocklist"
 

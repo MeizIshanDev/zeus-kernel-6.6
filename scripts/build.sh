@@ -17,6 +17,7 @@ prefix=kernel/platform/kernel-6.6
   for p in kernel modules devicetrees build; do
     echo "  <project path=\"vendor/xiaomi/sm8450-$p\" />"
   done
+  echo '  <project path="vendor/oplus-sm8750" />'
   echo '</manifest>'
 } > "$work/kleaf-manifest.xml"
 

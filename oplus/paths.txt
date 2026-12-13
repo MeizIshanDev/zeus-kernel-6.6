@@ -1,0 +1,3 @@
+# Folders fetched from OnePlus's OnePlus 13 source (sources.lock entry "oplus").
+# Only these are downloaded. One per line, relative to that repo's root.
+vendor/oplus/kernel/cpu/thermal

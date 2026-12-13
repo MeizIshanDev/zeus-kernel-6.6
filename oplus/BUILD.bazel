@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0
+# Our build rules for OPLUS (OnePlus/OPPO) kernel modules, so ColorOS finds the
+# kernel interfaces it expects. sync.sh puts this file at the root of the OnePlus
+# 13 source checkout (vendor/oplus-sm8750) and removes OnePlus's own Bazel files,
+# which need OnePlus's build macros. The sources are OnePlus's, unchanged except
+# for patches/oplus/*.patch.
+
+load("//build/kernel/kleaf:kernel.bzl", "ddk_module")
+
+package(default_visibility = ["//visibility:public"])
+
+KERNEL = "//vendor/xiaomi/sm8450-kernel:waipio_perf"
+
+KERNEL_HEADERS = ["//vendor/xiaomi/sm8450-kernel:all_headers"]
+
+# /proc/shell-temp: ColorOS's thermal service (horae) writes the shell
+# temperatures it works out and reads back the highest.
+ddk_module(
+    name = "horae_shell_temp",
+    srcs = [
+        "vendor/oplus/kernel/cpu/thermal/horae_shell_temp.c",
+        "vendor/oplus/kernel/cpu/thermal/horae_shell_temp.h",
+    ],
+    out = "horae_shell_temp.ko",
+    kernel_build = KERNEL,
+    deps = KERNEL_HEADERS,
+)

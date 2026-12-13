@@ -7,8 +7,9 @@ log=/data/local/tmp/sleeptest.log
 lpm=/sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled
 rtc=/sys/class/rtc/rtc0/wakealarm
 ufs=/sys/devices/platform/soc/1d84000.ufshc
-# Storage sleep level. 3 (light sleep) breaks: the storage loses power anyway and
-# doesn't come back. 5 = fully off, set up again on wake. Set per step.
+# Storage sleep level. The HyperOS vendor's standby feature sets 5 (fully off;
+# 7 in power saving). On 6.6 the storage doesn't reconnect after 5 ("link
+# startup failed -110", run 6). 3 = sleep with the link parked. Set per step.
 
 case "$(uname -r)" in 6.6.*) ;; *) exit 1 ;; esac
 [ "$(getprop ro.product.device)" = zeus ] || exit 1
@@ -23,7 +24,7 @@ note() {
   sync; sleep 1
 }
 
-old_spm=5   # keep the fully-off level after the test too, until the next restart
+old_spm=3   # the vendor sets 5 again by itself later
 old_lpm=0   # normal setting (a cut-short run can leave 1 behind)
 restore() {
   echo "$old_spm" > $ufs/spm_lvl
@@ -39,7 +40,7 @@ for sig in HUP INT TERM QUIT USR1 USR2 PIPE; do trap "note 'got signal $sig, car
 # removes this lock within a second, so a helper sets it again every 0.2 s.
 keeper=
 hold() {
-  ( trap - HUP INT TERM; while :; do echo sleeptest > /sys/power/wake_lock; sleep 0.2; done ) &
+  ( trap - HUP INT TERM; while :; do echo sleeptest > /sys/power/wake_lock; echo 3 > $ufs/spm_lvl; sleep 0.2; done ) &
   keeper=$!
 }
 release() {
@@ -90,13 +91,13 @@ done
 sleep 5; input keyevent 223; sleep 30   # USB needs a while to power down after unplugging
 note "unplugged, screen off"
 
-# Storage at level 3 died after "devices, last stage" (run 4). Every step here
-# uses level 5. If these work, level 3 is the cause.
-step "1 power down devices"              devices  s2idle N 5
-step "2 devices, last stage"             platform s2idle N 5
-step "3 s2idle, normal"                  none     s2idle N 5
-step "4 s2idle, normal, again"           none     s2idle N 5
-step "5 deep"                            none     deep   N 5
+# Run 6: Android's own sleep at storage level 5 left the storage dead after
+# waking. Here every step uses level 3.
+step "1 power down devices"              devices  s2idle N 3
+step "2 devices, last stage"             platform s2idle N 3
+step "3 s2idle, normal"                  none     s2idle N 3
+step "4 s2idle, normal, again"           none     s2idle N 3
+step "5 deep"                            none     deep   N 3
 
 restore
 echo 0 > /sys/power/pm_print_times
