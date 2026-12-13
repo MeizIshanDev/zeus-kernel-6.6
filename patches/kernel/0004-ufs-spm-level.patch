@@ -1,0 +1,28 @@
+Keep UFS reachable after sleep: cap the system suspend level at 3
+
+The HyperOS vendor standby feature writes 5 to spm_lvl (device and link off),
+7 in power saving. On 6.6 the link then fails to start on resume (-110) and
+the phone loses its storage: black screen, apps crash, no restart possible.
+Level 3 (device sleep, link in hibernate) suspended and resumed fine in tests.
+---
+--- a/drivers/ufs/core/ufs-sysfs.c	2026-12-13 20:01:18.968295654 +0000
++++ b/drivers/ufs/core/ufs-sysfs.c	2026-12-13 20:01:19.616375647 +0000
+@@ -46,6 +46,18 @@
+ 	if (kstrtoul(buf, 0, &value))
+ 		return -EINVAL;
+ 
++	/*
++	 * zeus: the HyperOS vendor sets system suspend to level 5 (device off,
++	 * link off), 7 in power saving. After that the link never comes back
++	 * on this kernel ("link startup failed -110") and storage is gone.
++	 * Level 3 (sleep, hibern8) suspends and resumes fine, so cap it there.
++	 */
++	if (!rpm && value > UFS_PM_LVL_3) {
++		dev_info_once(dev, "spm_lvl %lu asked for, using %d\n",
++			      value, UFS_PM_LVL_3);
++		value = UFS_PM_LVL_3;
++	}
++
+ 	if (value >= UFS_PM_LVL_MAX)
+ 		return -EINVAL;
+ 

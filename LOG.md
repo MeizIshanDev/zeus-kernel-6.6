@@ -2,6 +2,24 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-14: sleep freeze cause found: UFS doesn't come back from suspend level 5
+- Run 6 (ColorOS, build 5): after Android's own sleep the screen wouldn't wake, but USB
+  and the kernel were alive, so the log could be read from memory
+  (`builds/build-5-logs/cos-sleep-run6-kernel-logcat.txt`). Every device suspended and
+  resumed, except UFS: `uic cmd 0x16 ... completion timeout`, `link startup failed -110`,
+  `Host init failed -110`, over and over. With no storage, programs crash (even `dmesg`
+  and `reboot`) and the screen stays off.
+- `spm_lvl` is 3 at boot and becomes 5 about 30-60 s later. It's set by the HyperOS
+  vendor's standby feature (`/vendor/etc/pwr/StandbyFeature.xml`: DefaultLevel 5,
+  PowersaveLevel 7, via `libstandbyfeature.so`). So every freeze so far was at level 5.
+- Run 7 at level 3: several real s2idle sleeps (up to 18 s), wake by power button and
+  alarm, the "devices, last stage" test, all fine. No UFS errors. The phone works
+  normally afterwards.
+- Fix: `patches/kernel/0004-ufs-spm-level.patch` caps system suspend at level 3 when
+  something asks for more, and logs it once. Not built yet. Level 5 saves a little more
+  power; why the link doesn't come back after it on 6.6 is left for later.
+- Test script note: it ignores SIGTERM on purpose, so stop it with `pkill -9`.
+
 ## 2026-12-14: build 5 on ColorOS 17: boots; sleep breaks when devices power down
 - Phone moved to ColorOS 17 (`PJD110_17.0.0.100`) on 5.10 with the HyperOS vendor. Its
   `vendor_dlkm` differs from HyperOS in two files: `blocklist camera` and a different
