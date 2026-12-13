@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Turn a build payload into flashable images, using the phone's own boot files.
 
-usage: make_images.py <payload> <stock dir> <out dir>
+usage: make_images.py <payload> <stock dir> <out dir> [--coloros]
+
+--coloros adds "blocklist camera" to vendor_dlkm, like the ColorOS port's own
+vendor_dlkm, so the port's camera module decides which camera.ko to load.
 
 Run on Linux or WSL with lz4 and erofs-utils. The stock dir holds the phone's
 boot.img, vendor_boot.img and vendor_dlkm.prop (etc/build.prop of vendor_dlkm).
@@ -54,10 +57,17 @@ def make_vendor_boot(stock, payload):
     return bi.build_vendor_boot(vb)
 
 
-def make_vendor_dlkm(prop, payload, out):
+def make_vendor_dlkm(prop, payload, out, extra_block=()):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "vendor_dlkm"
         shutil.copytree(payload / "vendor_dlkm_modules", root / "lib/modules")
+        if extra_block:
+            bl = root / "lib/modules/modules.blocklist"
+            text = bl.read_text() if bl.exists() else ""
+            if text and not text.endswith("\n"):
+                text += "\n"
+            text += "".join(f"blocklist {m}\n" for m in extra_block if m not in blocked(text))
+            bl.write_text(text)
         (root / "etc").mkdir()
         shutil.copyfile(prop, root / "etc/build.prop")
         for path in [root, *root.rglob("*")]:
@@ -69,16 +79,20 @@ def make_vendor_dlkm(prop, payload, out):
 
 
 def main():
-    if len(sys.argv) != 4:
+    args = sys.argv[1:]
+    coloros = "--coloros" in args
+    args = [a for a in args if a != "--coloros"]
+    if len(args) != 3:
         sys.exit(__doc__)
-    payload, stock, out = map(Path, sys.argv[1:])
+    payload, stock, out = map(Path, args)
     out.mkdir(parents=True, exist_ok=True)
 
     kernel = (payload / "Image").read_bytes()
     (out / "boot.img").write_bytes(bi.replace_kernel((stock / "boot.img").read_bytes(), kernel))
     (out / "vendor_boot.img").write_bytes(make_vendor_boot((stock / "vendor_boot.img").read_bytes(), payload))
     shutil.copyfile(payload / "dtbo.img", out / "dtbo.img")
-    make_vendor_dlkm(stock / "vendor_dlkm.prop", payload, out / "vendor_dlkm.img")
+    make_vendor_dlkm(stock / "vendor_dlkm.prop", payload, out / "vendor_dlkm.img",
+                     ("camera",) if coloros else ())
 
     for name, limit in LIMITS.items():
         if (out / name).stat().st_size > limit:

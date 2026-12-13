@@ -2,6 +2,71 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-14: build 5 on ColorOS 17: boots; sleep breaks when devices power down
+- Phone moved to ColorOS 17 (`PJD110_17.0.0.100`) on 5.10 with the HyperOS vendor. Its
+  `vendor_dlkm` differs from HyperOS in two files: `blocklist camera` and a different
+  `camera.ko`. The port's KernelSU module loads `camera_unicorn.ko`, which is byte-for-byte
+  the HyperOS zeus `camera.ko`. Backed up the 15 changed partitions and the 7 in `super`
+  (`backups/zeus-2026-12-13-coloros17`, all checked against the phone).
+- `make_images.py --coloros` adds `blocklist camera` to `vendor_dlkm`. Images:
+  `images/build-5-cos`.
+- Booted in 32 s. `/dev/xiaomi-touch`, all `mi_display` files, 151 `qcom-battery` files
+  (5 from 5.10 missing: `blank_status`, `restrict_chg`, `restrict_cur`, `screen_cctog`,
+  `soh`), `zeus_vrrd` running. No camera: the module's `insmod` of the 5.10 file fails,
+  then `insmod` of our `camera.ko` fails on missing symbols. Loading it by hand with
+  `modprobe` after boot restarted the phone (no log saved).
+- Sleep test: HyperOS/ColorOS sends the script SIGTERM about a second after screen off;
+  the earlier "stopped by signal" runs were that, so all 3 earlier freezes were Android's
+  own normal sleep. Step 1 ("power down devices") was cancelled by a task refusing to
+  freeze, probably a race in the script's own wake lock helper (fixed). Step 2 (devices
+  down, then up) broke the phone: the log stops as storage goes down and nothing after
+  is saved, then Android restarted and stayed on the boot animation, with no USB.
+- So far: the hang is in powering hardware down and back up, most likely something
+  (storage?) not waking up. Next run: a helper crashes the kernel on purpose 90 s after a
+  step if storage hasn't come back, so the log survives in memory (`/sys/fs/pstore`).
+
+## 2026-12-12: build 5 sleep tests: deep CPU idle is the main suspect
+- First run of `phone/sleeptest.sh`: step 1 ("freeze apps only") worked, then the script
+  was killed and left that test setting and "deep CPU idle off" behind. For 7.5 hours the
+  phone did 106 "freeze apps only" sleeps (5 s wait each, which made waking feel slow) and
+  never froze. The battery went down to 59 % because it never really slept.
+- HyperOS removes a wake lock set through `/sys/power/wake_lock` within a second, so
+  Android kept trying to sleep during the test. The script now sets it again every 0.2 s,
+  runs outside the adb session's group, and turns each test setting off straight after
+  its step.
+- Second run: froze at step 1, which was "freeze apps only" again, but this time with deep CPU
+  idle on (a cleanup bug had also turned it back on). Forced a restart into the
+  bootloader and put 5.10 back (booted in 40 s). The logger's slot for that boot had
+  filled up after about 7.4 hours, so there's no kernel log for this freeze.
+- So far: deep CPU idle off = no freeze in 107 tries; on = froze both times. Not proven
+  yet. Next run: real sleep with deep CPU idle off, then `deep` sleep, then the expected
+  freeze to confirm.
+
+## 2026-12-11: build 5 on HyperOS 4: boots, but freezes when it sleeps
+- Run: https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/48651008805
+- Booted in 44 s, everything from build 4 still there. With USB unplugged and the screen
+  off it stopped responding: no wake from power, taps or fingerprint, and no USB. Forced a
+  restart into the bootloader and put 5.10 back; all four partitions match.
+- The saved log ends 103 s after boot, with no crash dump. The logger can't write once the
+  storage is suspended, so the log doesn't show which step froze. The logger pauses itself
+  for sleep, so it isn't writing at that point.
+- Earlier builds never got this far, because the storage event cancelled every sleep.
+- HyperOS uses `s2idle`. A test report in the device tree source says `s2idle` worked on
+  zeus with AOSP. The AOSP device setup has used `deep` since September.
+- Next: `phone/sleeptest.sh` goes through the sleep steps one at a time and notes each one
+  on storage before it starts.
+
+## 2026-12-11: build 4 boots on HyperOS 4, fingerprint and taps work
+- Run: https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/48647818525
+- First full build with the proper DSP fix and `kernel/0002-touch-hyperos`. Booted in 43 s.
+  83 sensors, Wi-Fi connected, no kernel crash.
+- HyperOS's touch settings now arrive correctly: fingerprint, single tap and double tap all
+  show as on.
+- **Tried by hand:** fingerprint, double tap to wake, single tap, Bluetooth, GPS and NFC work.
+  Not tested: calls and mobile data (no SIM), and charging speed (battery was full).
+- Sleep is still broken in this build. Build 5 has the fix:
+  https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/48651008805
+
 ## 2026-12-11: sleep doesn't work yet, cause found
 - Tested on HyperOS 4 with the build 3 test images, screen off and USB unplugged. 26
   suspend attempts, 0 successes.
