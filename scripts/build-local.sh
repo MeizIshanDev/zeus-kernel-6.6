@@ -38,6 +38,28 @@ fi
 git config --global user.name > /dev/null || { echo 'repo needs a git name: git config --global user.name "you"' >&2; exit 1; }
 git config --global user.email > /dev/null || { echo 'repo needs a git email: git config --global user.email "you@example.com"' >&2; exit 1; }
 
+# Make sure this is the latest version of the repo, so the newest patches are in.
+# ZEUS_ALLOW_OLD=1 builds anyway (for rebuilding an older version on purpose).
+echo "== Checking this copy is up to date with GitHub"
+if git -C "$here" fetch -q origin 2> /dev/null; then
+  branch=$(git -C "$here" rev-parse --abbrev-ref HEAD)
+  behind=$(git -C "$here" rev-list --count HEAD..origin/main)
+  echo "  this copy:   $(git -C "$here" log -1 --format='%h %s (%cr)')"
+  echo "  GitHub main: $(git -C "$here" log -1 --format='%h %s (%cr)' origin/main)"
+  if [ "$behind" -gt 0 ] && [ "${ZEUS_ALLOW_OLD:-0}" != 1 ]; then
+    echo "  $behind new commit(s) on GitHub that this copy doesn't have:"
+    git -C "$here" log --format='    %h %s' HEAD..origin/main
+    echo "  Run 'git pull' and start again." >&2
+    exit 1
+  fi
+  [ "$branch" = main ] || echo "  note: on branch $branch, not main"
+  git -C "$here" diff --quiet HEAD || echo "  note: this copy has local changes (they'll be built too):"
+  git -C "$here" status --short | sed 's/^/    /'
+  [ "$behind" = 0 ] && echo "  up to date"
+else
+  echo "  couldn't reach GitHub to check; building what's here" >&2
+fi
+
 free_gb=$(df -BG --output=avail "$work" | tail -1 | tr -dc 0-9)
 [ -d "$work/kernel" ] || [ "$free_gb" -ge 60 ] || { echo "only ${free_gb} GB free in $work, need about 60" >&2; exit 1; }
 
