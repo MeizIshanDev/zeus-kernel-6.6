@@ -1,0 +1,29 @@
+Full brightness range with the HyperOS vendor
+
+The HyperOS display composer sends brightness from 0 to 16383, Xiaomi's scale
+(mi,max-brightness-clone in the panel file). The panel was set to 0-8191, so
+the backlight rejected everything above 8191 (the top half of the slider did
+nothing) and the rest reached the panel at twice the intended level (the
+lowest setting was twice as bright). Use 16383 and double the default level
+so the boot brightness stays the same.
+---
+diff --git a/qcom/display/display/zeus-sde-display-mtp.dtsi b/qcom/display/display/zeus-sde-display-mtp.dtsi
+index 5e5d78b..7ae521e 100644
+--- a/qcom/display/display/zeus-sde-display-mtp.dtsi
++++ b/qcom/display/display/zeus-sde-display-mtp.dtsi
+@@ -108,8 +108,13 @@
+ 	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_dcs";
+ 	qcom,mdss-dsi-bl-min-level = <8>;
+ 	qcom,mdss-dsi-bl-max-level = <4095>;
+-	qcom,mdss-brightness-max-level = <8191>;
+-	qcom,mdss-brightness-default-level = <804>;
++	/*
++	 * The HyperOS vendor sends brightness on Xiaomi's 0-16383 scale
++	 * (mi,max-brightness-clone). With 8191 here, values above it were
++	 * rejected and the rest landed twice as bright on the panel.
++	 */
++	qcom,mdss-brightness-max-level = <16383>;
++	qcom,mdss-brightness-default-level = <1608>;
+ 	qcom,mdss-dsi-bl-inverted-dbv;
+ 	qcom,platform-reset-gpio = <&tlmm 0 0>;
+ };

@@ -13,6 +13,7 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 - `modules/0003-fastrpc-hyperos`: the older DSP driver, which HyperOS programs can talk to
 - `devicetrees/0001-fastrpc-nodes`: describes the DSPs the way that driver expects
 - `devicetrees/0002-zeus-touch`: lets the touch chip work out touches itself
+- `devicetrees/0003-zeus-brightness`: the full brightness range on HyperOS's 0-16383 scale
 - `build/0001-oplus-modules`: builds the OPLUS modules from `oplus/BUILD.bazel`
 
 The OPLUS modules come from OnePlus's OnePlus 13 source (`sources.lock` entry `oplus`).
