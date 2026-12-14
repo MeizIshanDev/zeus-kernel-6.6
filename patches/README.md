@@ -12,9 +12,9 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 - `modules/0001-disp-count`: the `disp_count` node the HyperOS vendor expects
 - `modules/0002-wifi-firmware-path`: looks for the Wi-Fi firmware where HyperOS keeps it
 - `modules/0003-fastrpc-hyperos`: the older DSP driver, which HyperOS programs can talk to
+- `modules/0004-thermal-brightness-cap`: applies the thermal brightness cap like Xiaomi's 5.10 driver, so warmth doesn't cut the normal range
 - `devicetrees/0001-fastrpc-nodes`: describes the DSPs the way that driver expects
 - `devicetrees/0002-zeus-touch`: lets the touch chip work out touches itself
-- `devicetrees/0003-zeus-brightness`: the full brightness range on HyperOS's 0-16383 scale
 - `build/0001-oplus-modules`: builds the OPLUS modules from `oplus/BUILD.bazel`
 - `oplus/0001-build-outside-kernel-tree`: four one-line fixes so sched_assist and binder UX build as modules outside OnePlus's kernel tree
 

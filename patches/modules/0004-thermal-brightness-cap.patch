@@ -1,0 +1,43 @@
+Apply the thermal brightness cap the way Xiaomi's 5.10 driver does
+
+HyperOS's mi_thermald limits brightness through the brightness0-clone cooling
+device, as a share of 200 (for example 140 at about 39 C). The 6.6 port took
+that share of the normal range, so the normal maximum dropped to 70% whenever
+the phone was warm. On Xiaomi's 5.10 driver the share is of the full 0-16383
+clone scale. Panels with mi,thermal-dimming-flag, which zeus has, get no cap
+in the kernel at all: the display service is notified and dims gradually.
+Do the same here.
+---
+diff --git a/qcom/opensource/display-drivers/msm/sde/sde_connector.c b/qcom/opensource/display-drivers/msm/sde/sde_connector.c
+index a44bfd4..5e307d8 100644
+--- a/qcom/opensource/display-drivers/msm/sde/sde_connector.c
++++ b/qcom/opensource/display-drivers/msm/sde/sde_connector.c
+@@ -148,9 +148,16 @@ static int sde_backlight_device_update_status(struct backlight_device *bd)
+ 		brightness = display->panel->bl_config.brightness_max_level;
+ 	if (brightness > c_conn->thermal_max_brightness)
+ 		brightness = c_conn->thermal_max_brightness;
+-	if (c_conn->clone_cdev)
++	/*
++	 * As on Xiaomi's 5.10 driver: the thermal daemon's cap is a share of
++	 * the full 0-16383 brightness clone scale, not of the normal range.
++	 * Panels with mi,thermal-dimming-flag get no cap here at all; the
++	 * display service is told and dims gradually instead.
++	 */
++	if (c_conn->clone_cdev &&
++	    !display->panel->mi_cfg.thermal_dimming_enabled)
+ 		brightness = min_t(int, brightness, mult_frac(
+-				display->panel->bl_config.brightness_max_level,
++				display->panel->mi_cfg.max_brightness_clone,
+ 				c_conn->clone_state, SDE_CLONE_CDEV_MAX_STATE));
+ 
+ 	display->panel->bl_config.brightness = brightness;
+@@ -250,6 +257,9 @@ static int sde_clone_cdev_set_cur_state(struct thermal_cooling_device *cdev,
+ 
+ 	SDE_DEBUG("bl: clone cdev state:%lu\n", state);
+ 	c_conn->clone_state = state;
++	if (c_conn->display &&
++	    ((struct dsi_display *)c_conn->display)->panel->mi_cfg.thermal_dimming_enabled)
++		sysfs_notify(&cdev->device.kobj, NULL, "cur_state");
+ 	backlight_update_status(c_conn->bl_device);
+ 
+ 	return 0;

@@ -3,6 +3,12 @@ Kernel name: Natsuki r1
 GKI's defconfig sets the local version to "-4k". Replace it with the kernel's
 name, so uname -r ends in -Natsuki-r1. No spaces: the version is also the
 module folder name and the module version tag.
+
+Qualcomm's build rule also asks Kleaf for page_size "4k", which adds a config
+fragment with CONFIG_LOCALVERSION="-4k" after everything else, so the modules
+kept the old name while the GKI Image got the new one (build 11). Use "default"
+instead: no extra fragment, and 4K pages are already the arm64 default, the
+same as the GKI Image.
 ---
 --- a/arch/arm64/configs/gki_defconfig
 +++ b/arch/arm64/configs/gki_defconfig
@@ -11,3 +17,14 @@ module folder name and the module version tag.
 -CONFIG_LOCALVERSION="-4k"
 +CONFIG_LOCALVERSION="-Natsuki-r1"
  CONFIG_UNAME_SPOOF=y
+--- a/msm_kernel_la.bzl
++++ b/msm_kernel_la.bzl
+@@ -167,7 +167,7 @@
+         outs = out_list,
+         build_config = ":{}_build_config".format(target),
+         dtstree = dtstree,
+-        page_size = "4k",
++        page_size = "default",
+         base_kernel = base_kernel,
+         kmi_symbol_list = "android/abi_gki_aarch64_qcom" if define_abi_targets else None,
+         additional_kmi_symbol_lists = ["{}_all_kmi_symbol_lists".format(base_kernel)] if define_abi_targets else None,

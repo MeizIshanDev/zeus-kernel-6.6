@@ -2,6 +2,53 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-14: thermal brightness cap applied like stock
+- "Top is darker than HyperOS": `brightness0-clone` (cooling device) was at 140/200.
+  HyperOS's `mi_thermald` sets it (`thermald-devices.conf`: `backlight-clone`,
+  default 200), here at about 39 C.
+- The 6.6 `sde_connector.c` caps the backlight at brightness_max_level x state/200.
+  With the revert below (max 8191) that is 5733: the normal range cut to 70%
+  whenever the phone is warm.
+- Xiaomi's 5.10 driver (`mi_cooling_device.c`, zeus-s-oss): with
+  `mi,thermal-dimming-flag` (zeus has it) the kernel only notifies `cur_state` and
+  the display service dims gradually. Without it, the cap is max_brightness_clone
+  (16383) x state/200.
+- `patches/modules/0004-thermal-brightness-cap.patch` does the same. It applies
+  cleanly to the pinned source; it hasn't been compiled yet (next build).
+- ColorOS's manual maximum is brightness clone 13108 (80% of 16383), HBM level 1229.
+  That is ColorOS's own limit and is left as is. Compare with HyperOS after build 12.
+
+## 2026-12-14: brightness patch reverted: it halved ColorOS's normal range
+- After a full day on build 10 (no crashes): the slider rises smoothly, then jumps to
+  max near the top.
+- Measured by dragging the quick-settings slider in small steps:
+  - ColorOS writes the backlight from 356 up to 8191, its normal range
+    (`sys.oplus.multibrightness` = 8191).
+  - Above that the backlight stays at 8191, `brightness_clone` goes on up toward
+    16383, and the panel switches to HBM (`hbm_backlight_level` from about 1030).
+- The stock HyperOS panel node says the same: `mi,normal-max-brightness-clone` =
+  0x1fff (8191), `mi,max-brightness-clone` = 0x3fff, HBM above 8191 with its own
+  commands.
+- With `devicetrees/0003` (max level 16383), backlight 8191 reached the panel as DBV
+  2047, half of its 4095 normal maximum. The top of the normal range was half
+  brightness, and switching to HBM looked like a jump.
+- Reverted `devicetrees/0003`: back to the source's `mdss-brightness-max-level` 8191,
+  default 804, so 8191 gives DBV 4095. The earlier "values above 8191 rejected"
+  reading was HyperOS-composer behaviour, and ColorOS doesn't write above 8191.
+- The lowest step is ColorOS's own minimum (356, `multibrightness.min` 222), not the
+  kernel's.
+
+## 2026-12-14: build 11 stopped by the payload check: modules kept "-4k"
+- Build 11 (run 49230462865) compiled, but `check_payload.py` failed it. The Image
+  was `...-Natsuki-r1`, every module `...-4k`. They would not have loaded together.
+  Nothing flashed.
+- Cause: `msm_kernel_la.bzl` builds waipio with Kleaf `page_size = "4k"`. Kleaf then
+  adds `arm64_4k_defconfig` (which has `CONFIG_LOCALVERSION="-4k"`) after all other
+  fragments. The Image comes from the GKI base build, which has no page size set,
+  so only it got the new name.
+- Fix, in `0005-kernel-name.patch`: `page_size = "default"`. 4K pages are the arm64
+  Kconfig default and what the GKI Image already uses, so only the name changes.
+
 ## 2026-12-14: kernel named Natsuki r1; UX scheduler modules load at boot
 - Kernel name chosen: Natsuki, revision r1. `patches/kernel/0005-kernel-name.patch`
   replaces GKI's `CONFIG_LOCALVERSION="-4k"` with `"-Natsuki-r1"`, so the version
