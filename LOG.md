@@ -2,6 +2,38 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-14: kernel named Natsuki r1; UX scheduler modules load at boot
+- Kernel name chosen: Natsuki, revision r1. `patches/kernel/0005-kernel-name.patch`
+  replaces GKI's `CONFIG_LOCALVERSION="-4k"` with `"-Natsuki-r1"`, so the version
+  reads `6.6.163-android15-8-g<commit>-Natsuki-r1`. No spaces: the version is also
+  the module folder name and the version tag every module has to match.
+- `oplus/modules.load` now loads waker_identify, sched_assist and binder_strategy
+  after shell-temp (binder needs sched_assist). All four are in
+  `required_modules.txt`.
+
+## 2026-12-14: build 10 on ColorOS: UX scheduler modules load and ColorOS uses them
+- Sleep test on build 8, cable out, DroidMCP stopped: 13 sleeps, about 8 of 9 min
+  asleep, 0 failed resumes, no UFS errors. 5 sleeps were aborted by an upcoming alarm
+  (`alarmtimer`, -16), which is normal.
+- The first unplugged try never slept: DroidMCP holds a `droidmcp:server` partial
+  wake lock from boot. Not a kernel problem.
+- Build 10 (run 49220736315) flashed, booted in 74 s. Only `horae_shell_temp` loads at
+  boot, as planned.
+- Loaded by hand with `modprobe -d /vendor_dlkm/lib/modules`. All OK, no errors:
+  - `oplus_bsp_waker_identify`: `/proc/waker_identify/*` there.
+  - `oplus_bsp_sched_assist`: "sched assist init succeed!", all
+    `/proc/oplus_scheduler/sched_assist/*` files there. Loads as permanent.
+  - `oplus_binder_strategy`: `/proc/oplus_binder/*` there, "no oplus_binder_sched
+    node" (uses its defaults).
+- ColorOS uses them right away: `system_server`, `appbooster`, `aiunit` and
+  `onetrace` keep the files open. PerformanceService writes `sched_assist_scene`,
+  apps open `ux_task_app`, and `sched_impt_task` follows the top app. SELinux
+  labels them plain `proc` (allowed only because the phone is permissive).
+- 3 min of opening apps and scrolling with all three loaded: no kernel warnings, no
+  restarts.
+- The boot-time service `oplus_binder_async_ux_enable` failed with 255 because the
+  module wasn't loaded yet. It should work once the module loads at boot.
+
 ## 2026-12-14: build 9 failed in Bazel analysis (include path had a trailing slash)
 - Build 9 (run 49219089741) stopped after about 30 s of Bazel analysis. Nothing was
   compiled. Kleaf only accepts normalized include paths, and

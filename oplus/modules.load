@@ -1,5 +1,6 @@
 # OPLUS modules loaded at boot, after the vendor modules. Built from oplus/BUILD.bazel.
+# Order matters: binder_strategy uses functions from sched_assist.
 horae_shell_temp
-# Built and in vendor_dlkm, but not loaded at boot until they've been tested by
-# loading them by hand (a crash then only restarts the phone, it can't loop):
-#   oplus_bsp_waker_identify, oplus_bsp_sched_assist, oplus_binder_strategy
+oplus_bsp_waker_identify
+oplus_bsp_sched_assist
+oplus_binder_strategy

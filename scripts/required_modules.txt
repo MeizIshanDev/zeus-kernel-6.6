@@ -24,6 +24,6 @@ pm8941_pwrkey             # power key
 dwc3_msm                  # USB
 sched_walt                # scheduler
 horae_shell_temp          # ColorOS shell temperature (/proc/shell-temp)
-# oplus_bsp_waker_identify, oplus_bsp_sched_assist and oplus_binder_strategy are built
-# (patches/build/0001 lists them, so the build fails without them) but not loaded at
-# boot yet, so they are not required here; see oplus/modules.load.
+oplus_bsp_waker_identify  # ColorOS: boosts threads that wake UX threads
+oplus_bsp_sched_assist    # ColorOS UX scheduler (/proc/oplus_scheduler)
+oplus_binder_strategy     # ColorOS binder UX (/proc/oplus_binder)
