@@ -1,0 +1,62 @@
+Build sched_assist and binder UX outside the kernel tree
+
+OnePlus builds these inside its kernel tree (kernel/oplus_cpu). We build them as
+Kleaf modules next to it, so:
+- sa_fair.c: include <linux/sched.h> by its normal name, not include/linux/...
+- cputime.h: trace header found next to the module (".", as trace_sched_assist.h
+  already does for Qualcomm builds), not at ../../kernel/oplus_cpu/...
+- sa_common.c, binder_sched.c: this kernel's trace_printk() is pr_debug(), which
+  takes only a literal format, so pass the text through "%s".
+---
+diff --git a/vendor/oplus/kernel/cpu/sched/sched_assist/cputime.h b/vendor/oplus/kernel/cpu/sched/sched_assist/cputime.h
+index 373492c..c33ece0 100755
+--- a/vendor/oplus/kernel/cpu/sched/sched_assist/cputime.h
++++ b/vendor/oplus/kernel/cpu/sched/sched_assist/cputime.h
+@@ -6,7 +6,7 @@
+ #define TRACE_SYSTEM cputime
+ 
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH ../../kernel/oplus_cpu/sched/sched_assist
++#define TRACE_INCLUDE_PATH .
+ 
+ #if !defined(_TRACE_HOOK_CPUTIME_H) || defined(TRACE_HEADER_MULTI_READ)
+ #define _TRACE_HOOK_CPUTIME_H
+diff --git a/vendor/oplus/kernel/cpu/sched/sched_assist/sa_common.c b/vendor/oplus/kernel/cpu/sched/sched_assist/sa_common.c
+index b88c1c7..22ed3ed 100755
+--- a/vendor/oplus/kernel/cpu/sched/sched_assist/sa_common.c
++++ b/vendor/oplus/kernel/cpu/sched/sched_assist/sa_common.c
+@@ -681,7 +681,7 @@ EXPORT_SYMBOL(oplus_set_ux_state_lock);
+ 
+ noinline int tracing_mark_write(const char *buf)
+ {
+-	trace_printk(buf);
++	trace_printk("%s", buf);
+ 	return 0;
+ }
+ 
+diff --git a/vendor/oplus/kernel/cpu/sched/sched_assist/sa_fair.c b/vendor/oplus/kernel/cpu/sched/sched_assist/sa_fair.c
+index 678d946..fdd403f 100755
+--- a/vendor/oplus/kernel/cpu/sched/sched_assist/sa_fair.c
++++ b/vendor/oplus/kernel/cpu/sched/sched_assist/sa_fair.c
+@@ -11,7 +11,7 @@
+ #include <linux/sched/cputime.h>
+ #include <kernel/sched/sched.h>
+ #include <linux/list.h>
+-#include <include/linux/sched.h>
++#include <linux/sched.h>
+ #include <linux/cpuidle.h>
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_FRAME_BOOST)
+ #include <../kernel/oplus_cpu/sched/frame_boost/frame_group.h>
+diff --git a/vendor/oplus/kernel/ipc/binder_sched.c b/vendor/oplus/kernel/ipc/binder_sched.c
+index 7623038..9617cc4 100755
+--- a/vendor/oplus/kernel/ipc/binder_sched.c
++++ b/vendor/oplus/kernel/ipc/binder_sched.c
+@@ -726,7 +726,7 @@ static int binder_ux_test_debug(void)
+ 
+ noinline int tracing_mark_write(const char *buf)
+ {
+-	trace_printk(buf);
++	trace_printk("%s", buf);
+ 	return 0;
+ }
+ 

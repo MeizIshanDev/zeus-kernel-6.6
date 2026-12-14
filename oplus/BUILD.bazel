@@ -5,7 +5,7 @@
 # which need OnePlus's build macros. The sources are OnePlus's, unchanged except
 # for patches/oplus/*.patch.
 
-load("//build/kernel/kleaf:kernel.bzl", "ddk_module")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers", "ddk_module")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -24,4 +24,101 @@ ddk_module(
     out = "horae_shell_temp.ko",
     kernel_build = KERNEL,
     deps = KERNEL_HEADERS,
+)
+
+# The kernel's internal scheduler headers (kernel/sched/sched.h, WALT's walt.h
+# and what they include), copied from our pinned kernel by sync.sh. OPLUS's
+# scheduler modules include them the way OnePlus's in-tree build allows.
+ddk_headers(
+    name = "kernel_internal_headers",
+    hdrs = glob(["kernel-internal/**/*.h"]),
+    # "inc" is a starting point for OnePlus's <../kernel/oplus_cpu/...> includes
+    includes = ["kernel-internal", "kernel-internal/inc"],
+)
+
+# Same switch OnePlus sets for its Qualcomm phones (sun_perf.config).
+OPLUS_QCOM = ["CONFIG_OPLUS_SYSTEM_KERNEL_QCOM"]
+
+# /proc/waker_identify: which threads wake ColorOS's important (UX) threads, so
+# the scheduler can boost them too. Hooks try_to_wake_up through the standard
+# android_rvh hooks (shared with WALT).
+ddk_module(
+    name = "oplus_bsp_waker_identify",
+    srcs = [
+        "vendor/oplus/kernel/cpu/waker_identify/waker_identify.c",
+        "vendor/oplus/kernel/cpu/waker_identify/waker_identify.h",
+    ],
+    out = "oplus_bsp_waker_identify.ko",
+    kernel_build = KERNEL,
+    local_defines = OPLUS_QCOM,
+    deps = KERNEL_HEADERS + [":kernel_internal_headers"],
+)
+
+# ColorOS's UX scheduler (/proc/oplus_scheduler/sched_assist/*): the foreground
+# app's UI, render and binder threads get CPU time first. Feature switches as
+# OnePlus sets them for the OnePlus 13 (sun_perf.config), except the ones that
+# need other OPLUS modules we don't build yet (frame boost, sched_tune, jank
+# info). LOCKING_PROTECT only adds a hook table another module may fill.
+SCHED_ASSIST_DIR = "vendor/oplus/kernel/cpu/sched/sched_assist/"
+
+ddk_module(
+    name = "oplus_bsp_sched_assist",
+    srcs = [SCHED_ASSIST_DIR + f for f in [
+        "sched_assist.c",
+        "sa_common.c",
+        "sa_sysfs.c",
+        "sa_exec.c",
+        "sa_fair.c",
+        "sa_jankinfo.c",
+        "sa_oemdata.c",
+        "sa_priority.c",
+        "sa_group.c",
+        "sa_balance.c",
+        "sa_ddl.c",
+        "sa_pipeline.c",
+        "sa_audio.c",
+    ]] + glob([SCHED_ASSIST_DIR + "*.h"]),
+    out = "oplus_bsp_sched_assist.ko",
+    kernel_build = KERNEL,
+    includes = [SCHED_ASSIST_DIR],
+    local_defines = OPLUS_QCOM + [
+        "CONFIG_OPLUS_FEATURE_SCHED_ASSIST",
+        "CONFIG_LOCKING_PROTECT",
+        "CONFIG_OPLUS_SCHED_GROUP_OPT",
+        "CONFIG_OPLUS_FEATURE_SCHED_SPREAD",
+        "CONFIG_OPLUS_FEATURE_LOADBALANCE",
+        "CONFIG_OPLUS_FEATURE_SCHED_DDL",
+        "CONFIG_OPLUS_FEATURE_PIPELINE",
+        "CONFIG_OPLUS_CPU_AUDIO_PERF",
+        "CONFIG_OPLUS_ADD_CORE_CTRL_MASK",
+        "CONFIG_OPLUS_FEATURE_BAN_APP_SET_AFFINITY",
+        "CONFIG_OPLUS_SCHED_HALT_MASK_PRT",
+    ],
+    deps = KERNEL_HEADERS + [":kernel_internal_headers"],
+)
+
+# Binder UX (/proc/oplus_binder/*): a binder call from a UX thread makes the
+# thread serving it UX too. Uses sched_assist's functions, so it loads after it.
+# trans_ctrl stays off: it needs binder hooks android15-6.6 doesn't have.
+IPC_DIR = "vendor/oplus/kernel/ipc/"
+
+ddk_module(
+    name = "oplus_binder_strategy",
+    srcs = [IPC_DIR + f for f in [
+        "binder_main.c",
+        "binder_sched.c",
+        "binder_sysfs.c",
+        "binder_debug.c",
+    ]] + glob([IPC_DIR + "*.h"]),
+    out = "oplus_binder_strategy.ko",
+    kernel_build = KERNEL,
+    includes = [IPC_DIR],
+    local_defines = OPLUS_QCOM + [
+        "CONFIG_OPLUS_BINDER_STRATEGY",
+        "CONFIG_OPLUS_FEATURE_SCHED_ASSIST",
+    ],
+    deps = KERNEL_HEADERS + [
+        ":kernel_internal_headers",
+        ":oplus_bsp_sched_assist",
+    ],
 )

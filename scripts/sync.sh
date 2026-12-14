@@ -116,11 +116,32 @@ done < "$work/oplus-paths.txt"
 # OnePlus's Bazel files need OnePlus's build macros; ours replace them.
 find "$dir" -path "$dir/.git" -prune -o \( -name BUILD.bazel -o -name BUILD -o -name '*.bzl' \) -type f -print -exec rm -f {} +  | sed 's|^|  removed |'
 cp "$here/oplus/BUILD.bazel" "$dir/BUILD.bazel"
+# Some OPLUS scheduler modules include the kernel's internal scheduler headers,
+# which Kleaf doesn't expose to modules. Copy them from this kernel (so they
+# always match it) into the OPLUS folder, under the same relative paths.
+kdir=$platform/$(lock kernel 4)
+for h in kernel/sched/*.h kernel/sched/walt/*.h kernel/workqueue_internal.h fs/proc/internal.h drivers/android/*.h; do
+  for f in "$kdir"/$h; do
+    [ -f "$f" ] || continue
+    mkdir -p "$dir/kernel-internal/$(dirname "${f#$kdir/}")"
+    cp "$f" "$dir/kernel-internal/${f#$kdir/}"
+  done
+done
+echo "  copied $(find "$dir/kernel-internal" -name '*.h' | wc -l) internal kernel headers"
 for patch in "$here/patches/oplus"/*.patch; do
   [ -e "$patch" ] || continue
   echo "  applying $(basename "$patch")"
   git -C "$dir" apply "$patch"
 done
+# Binder UX includes sched_assist's headers by OnePlus's in-tree path
+# (<../kernel/oplus_cpu/...>). Put them there, after our patches, and give that
+# "../" an include folder to start from.
+sa=vendor/oplus/kernel/cpu/sched/sched_assist
+if [ -d "$dir/$sa" ]; then
+  mkdir -p "$dir/kernel-internal/kernel/oplus_cpu/sched/sched_assist" "$dir/kernel-internal/inc"
+  cp "$dir/$sa"/*.h "$dir/kernel-internal/kernel/oplus_cpu/sched/sched_assist/"
+  echo "/* Include folder for OnePlus's <../kernel/oplus_cpu/...> paths. */" > "$dir/kernel-internal/inc/oplus_inc_anchor.h"
+fi
 
 echo "== Module lists"
 mkdir -p "$work/module-lists"

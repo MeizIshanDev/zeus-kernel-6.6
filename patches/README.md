@@ -15,6 +15,7 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 - `devicetrees/0002-zeus-touch`: lets the touch chip work out touches itself
 - `devicetrees/0003-zeus-brightness`: the full brightness range on HyperOS's 0-16383 scale
 - `build/0001-oplus-modules`: builds the OPLUS modules from `oplus/BUILD.bazel`
+- `oplus/0001-build-outside-kernel-tree`: four one-line fixes so sched_assist and binder UX build as modules outside OnePlus's kernel tree
 
 The OPLUS modules come from OnePlus's OnePlus 13 source (`sources.lock` entry `oplus`).
 Only the folders in `oplus/paths.txt` are downloaded, our `oplus/BUILD.bazel` replaces

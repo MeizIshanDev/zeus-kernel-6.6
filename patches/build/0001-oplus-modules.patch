@@ -4,15 +4,18 @@ Adds the modules from oplus/BUILD.bazel (OnePlus 13 source) to the external
 module group, so they are built against this kernel and land in the dist folder.
 ---
 diff --git a/BUILD.bazel b/BUILD.bazel
-index 6e4cf2b..167afee 100644
+index 6e4cf2b..711e042 100644
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
-@@ -57,6 +57,8 @@ kernel_module_group(
+@@ -57,6 +57,11 @@ kernel_module_group(
          "//vendor/xiaomi/sm8450-modules/qcom/opensource/wlan/platform:waipio_perf_cnss_utils",
          "//vendor/xiaomi/sm8450-modules/qcom/opensource/wlan/platform:waipio_perf_wlan_firmware_service",
          "//vendor/xiaomi/sm8450-modules/qcom/opensource/wlan/qcacld-3.0:waipio_perf_qca_cld_qca6490",
 +        # OPLUS modules for ColorOS (zeus-kernel-6.6, oplus/BUILD.bazel)
 +        "//vendor/oplus-sm8750:horae_shell_temp",
++        "//vendor/oplus-sm8750:oplus_bsp_waker_identify",
++        "//vendor/oplus-sm8750:oplus_bsp_sched_assist",
++        "//vendor/oplus-sm8750:oplus_binder_strategy",
      ],
  )
  

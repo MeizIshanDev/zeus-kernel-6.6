@@ -2,6 +2,44 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-14 (night): build 8 tested; UX scheduler modules prepared (not built yet)
+- Build 8 (https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/49173833168) on
+  ColorOS: boots in 35 s, flashed partitions match the images. `horae_shell_temp` loads and
+  horae writes to `/proc/shell-temp` (37.7 °C). The backlight now takes 0-16383 (9000,
+  12000 and 16383 accepted; 8191 was the limit before). Camera streams frames (374 in a
+  few seconds on camera 4). Storage still capped at level 3. Sleep not retested (USB
+  connected); build 6 passed and that part is unchanged.
+- Brightness cause: the HyperOS composer sends 0-16383 (`mi,max-brightness-clone`), the
+  panel was 0-8191 (`qcom,mdss-brightness-max-level` in `zeus-sde-display-mtp.dtsi`), so
+  the top half of the slider was rejected (796 values in a 90 s slider test) and the rest
+  reached the panel 2x too bright. Fixed in `devicetrees/0003-zeus-brightness`.
+- Next OPLUS modules from the OnePlus 13 source, all test-compiled against our kernel:
+  - `oplus_bsp_waker_identify` (`/proc/waker_identify`): 2 restricted hooks shared with
+    WALT; this kernel's `android_rvh_probe_register` allows more than one handler.
+  - `oplus_bsp_sched_assist` (`/proc/oplus_scheduler/sched_assist/*`) with OnePlus 13's
+    switches (`sun_perf.config`): spread, load balance, DDL, pipeline, audio, core ctrl
+    mask, affinity ban, halt mask, groups, LOCKING_PROTECT. Not: frame boost, sched_tune,
+    jank info (they need other OPLUS modules). Slots: `task->android_oem_data1[0]`,
+    `rq->android_oem_data1[0]` (no other module in our build hooks the scheduler except
+    WALT and Qualcomm's lpm/pmu/memlat, none use oem_data) and `tg->android_vendor_data1[3]`
+    (WALT's task group data is 7 bytes, in slot 0).
+  - `oplus_binder_strategy` (`/proc/oplus_binder/*`), without trans_ctrl (needs binder
+    hooks android15-6.6 doesn't have). Uses 8 functions exported by sched_assist.
+  - All their kernel symbols are on the GKI export lists.
+- How they build: Kleaf doesn't give modules the kernel's internal headers
+  (`kernel/sched/sched.h`, WALT's `walt.h`, binder's `binder_internal.h`), which OnePlus
+  gets by building in-tree. sync.sh copies those from our pinned kernel into
+  `vendor/oplus-sm8750/kernel-internal/` (so they always match it), plus sched_assist's
+  headers at OnePlus's `kernel/oplus_cpu/...` path for binder UX. `patches/oplus/0001`
+  changes 4 lines of OnePlus code (an include name, a trace path, two `trace_printk`).
+  The sync step and a compile of all four from its exact layout were run in WSL.
+- Not loaded at boot yet: the three new modules are built into vendor_dlkm but left out
+  of `oplus/modules.load`. First test is loading them by hand (`modprobe -d
+  /vendor_dlkm/lib/modules oplus_bsp_waker_identify`, then `oplus_bsp_sched_assist`, then
+  `oplus_binder_strategy`), so a crash only restarts the phone into a normal boot.
+- Not tried: a full local Kleaf build (WSL has 4 threads, 5 GB RAM; GitHub's build
+  peaked at about 10.5 GB). The Bazel rules are checked on the next GitHub build.
+
 ## 2026-12-14: camera on ColorOS + 6.6; OPLUS modules start with shell-temp
 - Camera: with `blocklist camera`, nothing loads `wl2866d_ldo` (camera power chip), the
   only one of `camera.ko`'s 35 dependencies not already loaded, so `insmod camera.ko`
