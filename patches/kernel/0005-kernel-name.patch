@@ -1,0 +1,13 @@
+Kernel name: Natsuki r1
+
+GKI's defconfig sets the local version to "-4k". Replace it with the kernel's
+name, so uname -r ends in -Natsuki-r1. No spaces: the version is also the
+module folder name and the module version tag.
+---
+--- a/arch/arm64/configs/gki_defconfig
++++ b/arch/arm64/configs/gki_defconfig
+@@ -1,3 +1,3 @@
+ CONFIG_UAPI_HEADER_TEST=y
+-CONFIG_LOCALVERSION="-4k"
++CONFIG_LOCALVERSION="-Natsuki-r1"
+ CONFIG_UNAME_SPOOF=y
