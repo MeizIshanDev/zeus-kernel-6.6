@@ -80,7 +80,7 @@ ddk_module(
     ]] + glob([SCHED_ASSIST_DIR + "*.h"]),
     out = "oplus_bsp_sched_assist.ko",
     kernel_build = KERNEL,
-    includes = [SCHED_ASSIST_DIR],
+    includes = [SCHED_ASSIST_DIR.rstrip("/")],
     local_defines = OPLUS_QCOM + [
         "CONFIG_OPLUS_FEATURE_SCHED_ASSIST",
         "CONFIG_LOCKING_PROTECT",
@@ -112,7 +112,7 @@ ddk_module(
     ]] + glob([IPC_DIR + "*.h"]),
     out = "oplus_binder_strategy.ko",
     kernel_build = KERNEL,
-    includes = [IPC_DIR],
+    includes = [IPC_DIR.rstrip("/")],
     local_defines = OPLUS_QCOM + [
         "CONFIG_OPLUS_BINDER_STRATEGY",
         "CONFIG_OPLUS_FEATURE_SCHED_ASSIST",

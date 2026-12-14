@@ -2,6 +2,15 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-14: build 9 failed in Bazel analysis (include path had a trailing slash)
+- Build 9 (run 49219089741) stopped after about 30 s of Bazel analysis. Nothing was
+  compiled. Kleaf only accepts normalized include paths, and
+  `vendor/oplus/kernel/cpu/sched/sched_assist/` ended in `/`.
+- Fix: `oplus/BUILD.bazel` now strips the trailing slash from `SCHED_ASSIST_DIR` and
+  `IPC_DIR` when they're used in `includes`. The other include paths pass Kleaf's
+  check: normalized, relative, and not starting with `..`.
+- The local test compiles didn't catch this because they use plain Kbuild, not Bazel.
+
 ## 2026-12-14 (night): build 8 tested; UX scheduler modules prepared (not built yet)
 - Build 8 (https://github.com/MeizIshanDev/zeus-kernel-6.6/actions/runs/49173833168) on
   ColorOS: boots in 35 s, flashed partitions match the images. `horae_shell_temp` loads and
