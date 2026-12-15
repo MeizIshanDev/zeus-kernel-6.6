@@ -122,3 +122,15 @@ ddk_module(
         ":oplus_bsp_sched_assist",
     ],
 )
+
+# Dual Wi-Fi (SLA): ColorOS's Wi-Fi service (OplusWifiNetlinkManager) finds the
+# generic netlink family "oplus_sla" and sends it the interfaces, app lists and
+# link weights. Netfilter hooks then mark each connection for wlan0, wlan1 or
+# mobile data. Sysctls in /proc/sys/net/oplus_sla.
+ddk_module(
+    name = "oplus_connectivity_sla",
+    srcs = ["vendor/oplus/kernel/wifi/oplus_connectivity_sla/oplus_connectivity_sla.c"],
+    out = "oplus_connectivity_sla.ko",
+    kernel_build = KERNEL,
+    deps = KERNEL_HEADERS,
+)

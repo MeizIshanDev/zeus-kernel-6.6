@@ -1,0 +1,29 @@
+SLA: build app UIDs without make_kuid()
+
+make_kuid() isn't in this kernel's exported symbol list (GKI trims exports to
+android/abi_gki_aarch64*), so the module wouldn't load. Both calls map a UID in
+the initial user namespace, where the mapping is the identity, so KUIDT_INIT()
+gives the same kuid_t.
+---
+diff --git a/vendor/oplus/kernel/wifi/oplus_connectivity_sla/oplus_connectivity_sla.c b/vendor/oplus/kernel/wifi/oplus_connectivity_sla/oplus_connectivity_sla.c
+index dba2af5..e50680a 100755
+--- a/vendor/oplus/kernel/wifi/oplus_connectivity_sla/oplus_connectivity_sla.c
++++ b/vendor/oplus/kernel/wifi/oplus_connectivity_sla/oplus_connectivity_sla.c
+@@ -421,7 +421,7 @@ static bool is_download_app(kuid_t app_uid)
+ 
+ 	for (i = 0;i < download_app_list.count;i++) {
+ 		if (download_app_list.uid[i]) {
+-			uid = make_kuid(&init_user_ns, download_app_list.uid[i]);
++			uid = KUIDT_INIT(download_app_list.uid[i]);
+ 			if (uid_eq(app_uid, uid)) {
+ 				return true;
+ 			}
+@@ -437,7 +437,7 @@ static bool is_video_app(kuid_t app_uid)
+ 
+ 	for (i = 0; i < video_app_list.count; i++) {
+ 		if (video_app_list.uid[i]) {
+-			uid = make_kuid(&init_user_ns, video_app_list.uid[i]);
++			uid = KUIDT_INIT(video_app_list.uid[i]);
+ 
+ 			if (is_same_app(uid.val, app_uid.val)) {
+ 				debug("oplus_sla video app, the uid = %d", app_uid.val);

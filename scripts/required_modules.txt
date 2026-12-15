@@ -27,3 +27,4 @@ horae_shell_temp          # ColorOS shell temperature (/proc/shell-temp)
 oplus_bsp_waker_identify  # ColorOS: boosts threads that wake UX threads
 oplus_bsp_sched_assist    # ColorOS UX scheduler (/proc/oplus_scheduler)
 oplus_binder_strategy     # ColorOS binder UX (/proc/oplus_binder)
+oplus_connectivity_sla    # ColorOS dual Wi-Fi (generic netlink oplus_sla)

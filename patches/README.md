@@ -17,6 +17,7 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 - `devicetrees/0002-zeus-touch`: lets the touch chip work out touches itself
 - `build/0001-oplus-modules`: builds the OPLUS modules from `oplus/BUILD.bazel`
 - `oplus/0001-build-outside-kernel-tree`: four one-line fixes so sched_assist and binder UX build as modules outside OnePlus's kernel tree
+- `oplus/0002-sla-uid-without-make-kuid`: dual Wi-Fi (SLA) uses `KUIDT_INIT()` instead of `make_kuid()`, which this kernel doesn't export
 
 The OPLUS modules come from OnePlus's OnePlus 13 source (`sources.lock` entry `oplus`).
 Only the folders in `oplus/paths.txt` are downloaded, our `oplus/BUILD.bazel` replaces

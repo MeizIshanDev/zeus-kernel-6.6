@@ -2,6 +2,97 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-15: dual Wi-Fi (SLA) module added
+- ColorOS 17's dual Wi-Fi needs the generic netlink family `oplus_sla`:
+  `oplus-wifi-service.jar` (OplusWifiNetlinkManager) looks it up by name and sends
+  commands 2, 3, 4, 5, 13, 15 and 22. Natsuki r1 had nothing for it. The Wi-Fi
+  driver side already works (wlan0 and wlan1 both connect).
+- Source: `vendor/oplus/kernel/wifi/oplus_connectivity_sla` from the OnePlus 13
+  commit we already pin (`b_16.0.0`, 16.0.9.401). OnePlus hasn't published
+  ColorOS 17 source. The file is identical on the newest branches (13, 13T,
+  Ace 6). The OnePlus 12 `b_16.0.0` version lacks command 21/22 (download app list
+  and weight), which the jar sends, so it's the OnePlus 13 one.
+- Commands arrive as the type of the first attribute of genl command DOWNLINK.
+  Also adds IPv4 netfilter hooks (LOCAL_OUT, LOCAL_IN) and
+  `/proc/sys/net/oplus_sla/`.
+- Compiled locally against the configured kernel tree: no warnings.
+  `make_kuid` isn't in any `android/abi_gki_aarch64*` list (exports are
+  trimmed), so `patches/oplus/0002` uses `KUIDT_INIT()` (same value in the
+  initial user namespace). All 25 remaining symbols are on the lists.
+- Added to `oplus/paths.txt`, `oplus/BUILD.bazel`, `oplus/modules.load`,
+  `scripts/required_modules.txt`, and the build patch (regenerated).
+
+## 2026-12-15: heat and speed baseline on build 12 (ColorOS)
+- Idle on the home screen, off the charger, full brightness: battery draws about
+  1.2 A (about 5 W), CPU about 50 C.
+  - `com.coloros.assistantscreen` renders about 65 fps nonstop; SurfaceFlinger at
+    96% of a core. Display pinned at 120 Hz (min 120, max 120). ROM side.
+- Two thermal and performance stacks run at once: Xiaomi's (`mi_thermald`,
+  miperf, QTI perf-hal) and ColorOS's (horae, OPLUS performance service,
+  poweropt). `mi_thermald` scene `sconfig` = -1 (nothing tells it the scene).
+- CPU max frequencies are capped from userspace even at idle (kernel limits:
+  msm_performance and thermal cooling devices are open):
+  - idle: 1075 / 1766-1881 / 1401-1958 MHz of 1785 / 2496 / 2995
+  - 8-thread load for 90 s: caps stayed about the same (960-1075 / 1766-1881 /
+    1286-1401), CPU 92 C peak, battery 42 to 44 C, 1.6-1.9 A.
+- cpu7 (prime) stayed at 806 MHz under load. Explained, not a kernel bug:
+  - WALT trace `waltgov_next_freq` cpu=7: `thermal_isolated=1`, freq 0. WALT holds
+    a thermally paused core at its lowest frequency.
+  - The pause comes from cooling device `pause-cpu7` (thermal_pause), which no
+    kernel thermal zone binds. `mi_thermald` writes it: its live config
+    (`/data/vendor/thermal/decrypt.txt`) has `[MONITOR-CCC-40]`: VIRTUAL-SENSOR0
+    (estimated skin temperature from quiet, PA, wifi, CPU and battery
+    thermistors) >= 40 C pauses cpu7, < 38 C resumes it.
+  - The same virtual sensor drives the CPU frequency caps (`SS-CPU0/4/7` in
+    `thermal.dump`). This is stock Xiaomi behaviour; the phone sits near 40 C
+    because of the ROM-side idle drain above.
+
+## 2026-12-15: charging checked on build 12: PD/PPS works, bypass works
+- 33 W Xiaomi charger at 100% battery: `usb` type `USB_PD`, usb_type `[PD_PPS]`,
+  8.9 V x 1.06 A (about 9.4 W), battery charging at about 1 A. The kernel isn't
+  stuck at 5 V; the "5 W" ColorOS shows is likely its own estimate.
+- Full fast-charge speed (charge pumps, about 11 V) still to check at 30-50%.
+- Bypass: `echo 0 > /sys/class/qcom-battery/charging_enabled` drops the charger to
+  4.7 V, battery current about 0, phone runs from the charger (0.7-1 A in).
+  `echo 1` turns charging back on. Resets on reboot.
+- ColorOS's own bypass toggle can't use it (it expects OnePlus's charging stack).
+  Left for later.
+
+## 2026-12-15: haptics checked on build 12: ROM side, no kernel change
+- Chip: AW8697 (reg 0x00 = 0x97) on `16-005a`, Xiaomi's `aw8697_haptic` driver.
+  Effects play through `/dev/input/event8`.
+- ColorOS's `vendor.oplus.hardware.vibrator-service` expects the OnePlus driver
+  (`/dev/awinic_haptic`, `/sys/class/leds/vibrator/*`) and sends OnePlus effect IDs.
+  Some map to wave files zeus doesn't have (`crawl_RTP.bin`, `scene_getshot_RTP.bin`,
+  `keyboard_linear_up_rtp.bin`, `aw8697_rtp_1.bin`), so those effects are silent.
+- On 6.6 the bus is i2c-16 (5.10: i2c-3), so the port's rc path for `custom_wave`
+  misses. Stable path: `/sys/bus/i2c/devices/16-005a/custom_wave`.
+- The OnePlus 13 `oplus_haptic` driver doesn't support AW8697 (0x97 is defined
+  but never matched), so a kernel port would mean bringing chip code from an older
+  source. Not worth it while the ROM side can be fixed.
+
+## 2026-12-14: build 12 (Natsuki r1) flashed on ColorOS
+- Run 49309988648 passed. Image and all modules: `6.6.163-android15-8-g3a24e0121b2c-Natsuki-r1`.
+- Booted in 36 s. No kernel BUG, oops or warning splats in dmesg.
+- All 4 OPLUS modules load at boot from `modules.load`: horae_shell_temp,
+  oplus_bsp_waker_identify, oplus_bsp_sched_assist, oplus_binder_strategy.
+  `oplus_binder_async_ux_enable` now exits with status 0.
+- `brightness0-clone` still set to 140/200 by `mi_thermald`. The panel has
+  `mi,thermal-dimming-flag`, so the kernel no longer caps the normal range.
+- About 56 s after boot adb dropped briefly while ColorOS switched USB to mtp,adb.
+  Same boot (same log timestamps), not a reboot.
+- Checked by eye: the top of the slider is still not as bright as HyperOS.
+- Measured with the slider dragged fully up (phone cool, cooling device 200/200):
+  backlight 8191/8191, `brightness_clone` 13106 of 16383, and the driver logs HBM
+  rising to `hbm backlight:1228`. Nothing in the kernel cut any value.
+- So the top stops where ColorOS stops: clone at 80% of 16383, HBM 1228.
+  Not yet measured: what HyperOS's manual maximum writes (clone and HBM level).
+- Test: wrote 16383 to `brightness_clone` for 4 s, then put back 13106. The HAL
+  raised HBM from 1228 to 2031 and back to 1228. The full range works on this
+  kernel; ColorOS just doesn't ask for it.
+- By eye, HBM 2031 looks the same as HyperOS's maximum. To fix in the ColorOS port
+  (not the kernel): let the manual maximum reach clone 16383.
+
 ## 2026-12-14: thermal brightness cap applied like stock
 - "Top is darker than HyperOS": `brightness0-clone` (cooling device) was at 140/200.
   HyperOS's `mi_thermald` sets it (`thermald-devices.conf`: `backlight-clone`,
