@@ -2,6 +2,14 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-21: build 16 passed (display mode log), not flashed
+- Run 50688284810. `modules/0006-quiet-dsi-mode-log` applied, "Payload is complete."
+  Kernel `6.6.163-android15-8-g2842adb25b87-Natsuki-r1` (same source as build 15;
+  only the display module changed). `msm_drm.ko` no longer has the
+  "mdp_transfer_time=" line.
+- Images in `images/build-16-cos`, checksums OK, read back: kernel and ramdisk OK,
+  242 modules, `blocklist camera`. Flash all four as for build 15.
+
 ## 2026-12-21: virtualtlcbuff poll, display mode log, deep sleep check
 - `virtualtlcbuff` (the performance HAL's `storage_feature: open
   /sys/devices/platform/soc/112b0000.ufshci//virtualtlcbuff fail`, every 5 s):
@@ -23,7 +31,9 @@ Newest first. Every build, change, test and failure goes here.
 - `modules/0006-quiet-dsi-mode-log`: `dsi_display_set_mode`'s "mdp_transfer_time=...,
   fps=..." line is now a debug message (1,416 lines in the first 25 min of build 15,
   one per refresh rate change). Applies after 0001-0005 (0001 also changes that
-  file).
+  file). DRM debug messages are compiled out in this kernel (no
+  `CONFIG_DRM_DEBUG_PRINT`), so the line is gone from `msm_drm.ko` (checked in
+  build 16).
 - Deep sleep: no answer from these boots, because none of them was off the cable.
   - All 10 ColorOS boots in the boot log ring (112 to 121) had USB in the whole
     time (the `USB_STATE=DISCONNECTED` lines are the gadget being set up again; it

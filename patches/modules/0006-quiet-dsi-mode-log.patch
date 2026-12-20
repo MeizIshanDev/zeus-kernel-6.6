@@ -2,8 +2,9 @@ Print the display mode line only as a debug message
 
 dsi_display_set_mode logs "mdp_transfer_time=..., fps=..." at info level on
 every mode set. ColorOS switches between 60 and 120 Hz all the time with the
-screen on, so this was about 150 lines a minute in dmesg. It still prints
-with drm.debug=0x2.
+screen on, so this was about 150 lines a minute in dmesg. DRM debug
+messages are compiled out in this kernel (no CONFIG_DRM_DEBUG_PRINT), so the
+line is gone.
 ---
 diff --git a/qcom/opensource/display-drivers/msm/dsi/dsi_display.c b/qcom/opensource/display-drivers/msm/dsi/dsi_display.c
 index d040c87..32405a8 100644
