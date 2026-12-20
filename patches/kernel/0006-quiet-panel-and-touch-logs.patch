@@ -1,0 +1,81 @@
+Quiet the panel notifier and touch logs on every refresh rate change
+
+ColorOS changes the refresh rate many times a second. Each change goes through
+Qualcomm's panel event notifier, which logged an error for every client slot
+not listening to that panel, mostly empty slots ("tag mismatch entry->tag:0
+tag:1", up to 18 a second). That's normal, so it's a debug message now. The
+touch driver logged five lines per change at the default level (notification,
+fps change, interrupt off, fps set, interrupt on); those are debug-only now
+too. Errors, and the screen on/off lines, still print.
+---
+diff --git a/drivers/input/touchscreen/fts_spi/fts.c b/drivers/input/touchscreen/fts_spi/fts.c
+index 2530ec6..7c0f754 100644
+--- a/drivers/input/touchscreen/fts_spi/fts.c
++++ b/drivers/input/touchscreen/fts_spi/fts.c
+@@ -5551,7 +5551,7 @@ static int fts_set_vsync_mode(struct fts_ts_info *info, u32 fps)
+ 	if (res < OK)
+ 		logError(1, "%s %s: fail:%d\n", tag, __func__, res);
+ 	else
+-		logError(1, "%s %s fps:%d successfully\n", tag, __func__, fps);
++		logError(0, "%s %s fps:%d successfully\n", tag, __func__, fps);
+ 
+ 	return res;
+ }
+@@ -5748,7 +5748,7 @@ fts_drm_panel_notifier_callback(enum panel_event_notifier_tag notifier_tag,
+ 		return;
+ 	}
+ 
+-	logError(1, "%s %s: Notification type:%d, early_trigger:%d", tag,
++	logError(0, "%s %s: Notification type:%d, early_trigger:%d\n", tag,
+ 		 __func__, notification->notif_type,
+ 		 notification->notif_data.early_trigger);
+ 
+@@ -5776,8 +5776,8 @@ fts_drm_panel_notifier_callback(enum panel_event_notifier_tag notifier_tag,
+ 		break;
+ 	case DRM_PANEL_EVENT_FPS_CHANGE:
+ 		logError(
+-			1,
+-			"%s %s: shashank:Received fps change old fps:%d new fps:%d\n",
++			0,
++			"%s %s: Received fps change old fps:%d new fps:%d\n",
+ 			tag, __func__, notification->notif_data.old_fps,
+ 			notification->notif_data.new_fps);
+ 		if (info->vsync_fps == notification->notif_data.new_fps)
+diff --git a/drivers/input/touchscreen/fts_spi/fts_lib/ftsCore.c b/drivers/input/touchscreen/fts_spi/fts_lib/ftsCore.c
+index 5960942..ca91686 100644
+--- a/drivers/input/touchscreen/fts_spi/fts_lib/ftsCore.c
++++ b/drivers/input/touchscreen/fts_spi/fts_lib/ftsCore.c
+@@ -787,7 +787,7 @@ int fts_disableInterrupt(void)
+ 			logError(0, "%s Excecuting Disable... \n", tag);
+ 			disable_irq(getClient()->irq);
+ 			disable_irq_count++;
+-			logError(1, "%s Interrupt Disabled!\n", tag);
++			logError(0, "%s Interrupt Disabled!\n", tag);
+ 		}
+ 		return OK;
+ 	} else {
+@@ -846,7 +846,7 @@ int fts_enableInterrupt(void)
+ 			logError(0, "%s Excecuting Enable... \n", tag);
+ 			enable_irq(getClient()->irq);
+ 			disable_irq_count--;
+-			logError(1, "%s Interrupt Enabled!\n", tag);
++			logError(0, "%s Interrupt Enabled!\n", tag);
+ 		}
+ 		return OK;
+ 	} else {
+diff --git a/drivers/soc/qcom/panel_event_notifier.c b/drivers/soc/qcom/panel_event_notifier.c
+index 1e5a542..77dacd8 100644
+--- a/drivers/soc/qcom/panel_event_notifier.c
++++ b/drivers/soc/qcom/panel_event_notifier.c
+@@ -146,9 +146,9 @@ void panel_event_notification_trigger(enum panel_event_notifier_tag tag,
+ 			continue;
+ 		}
+ 
+-		/* skip client entries not subscribed to tag */
++		/* skip client entries not subscribed to tag (unused ones too) */
+ 		if (entry->tag != tag) {
+-			pr_err("tag mismatch entry->tag:%d tag:%d\n", entry->tag, tag);
++			pr_debug("tag mismatch entry->tag:%d tag:%d\n", entry->tag, tag);
+ 			mutex_unlock(&panel_event_notifier_entries_lock);
+ 			continue;
+ 		}

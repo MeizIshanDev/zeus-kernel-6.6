@@ -1,0 +1,125 @@
+Add the GPU snapshot files ColorOS reads
+
+ColorOS's atlasservice reads /sys/class/kgsl/kgsl-3d0/snapshot/snapshot_control
+and snapshot_hashid once a second, as on OnePlus phones, and logs an error each
+time they're missing. Same behaviour as OnePlus's kgsl: snapshot_control set to
+1 makes reading a GPU snapshot return nothing, and snapshot_hashid says which
+app the current snapshot is from, as "pid@process@reason".
+---
+diff --git a/qcom/opensource/graphics-kernel/kgsl_device.h b/qcom/opensource/graphics-kernel/kgsl_device.h
+index 36cbb13..f345270 100644
+--- a/qcom/opensource/graphics-kernel/kgsl_device.h
++++ b/qcom/opensource/graphics-kernel/kgsl_device.h
+@@ -314,6 +314,8 @@ struct kgsl_device {
+ 	spinlock_t timelines_lock;
+ 	/** @fence_trace_array: A local trace array for fence debugging */
+ 	struct trace_array *fence_trace_array;
++	/** @snapshot_control: ColorOS switch: when set, reading a snapshot gives nothing */
++	bool snapshot_control;
+ 	/** @l3_vote: Enable/Disable l3 voting */
+ 	bool l3_vote;
+ 	/** @pdev_loaded: Flag to test if platform driver is probed */
+@@ -625,6 +627,8 @@ struct kgsl_snapshot {
+ 	bool first_read;
+ 	bool recovered;
+ 	struct kgsl_device *device;
++	/* "pid@process@reason" of the context that faulted, for ColorOS */
++	char snapshot_hashid[96];
+ };
+ 
+ /**
+diff --git a/qcom/opensource/graphics-kernel/kgsl_snapshot.c b/qcom/opensource/graphics-kernel/kgsl_snapshot.c
+index 036f4fb..a22bf31 100644
+--- a/qcom/opensource/graphics-kernel/kgsl_snapshot.c
++++ b/qcom/opensource/graphics-kernel/kgsl_snapshot.c
+@@ -717,6 +717,12 @@ void kgsl_device_snapshot(struct kgsl_device *device,
+ 	kgsl_add_to_minidump("GPU_SNAPSHOT", (u64) device->snapshot_memory.ptr,
+ 			snapshot_phy_addr(device), device->snapshot_memory.size);
+ 
++	/* Which app faulted, for ColorOS (snapshot_hashid) */
++	if (context && context->proc_priv)
++		scnprintf(snapshot->snapshot_hashid, sizeof(snapshot->snapshot_hashid),
++			"%d@%s@%s", pid_nr(context->proc_priv->pid),
++			context->proc_priv->comm, gmu_fault ? "GMUFAULT" : "GPUFAULT");
++
+ 	if (device->skip_ib_capture)
+ 		BUG_ON(device->force_panic);
+ 
+@@ -809,6 +815,10 @@ static ssize_t snapshot_show(struct file *filep, struct kobject *kobj,
+ 	struct snapshot_obj_itr itr;
+ 	int ret = 0;
+ 
++	/* ColorOS turned snapshot reading off */
++	if (READ_ONCE(device->snapshot_control))
++		return 0;
++
+ 	mutex_lock(&device->mutex);
+ 	snapshot = device->snapshot;
+ 	if (snapshot != NULL) {
+@@ -943,6 +953,39 @@ static ssize_t skip_ib_capture_store(struct kgsl_device *device,
+ 	return ret ? ret : count;
+ }
+ 
++/*
++ * ColorOS's atlasservice reads these once a second, as on OnePlus phones:
++ * snapshot_control turns snapshot reading off (1) or on (0), and
++ * snapshot_hashid says which app the current snapshot is from.
++ */
++static ssize_t snapshot_control_show(struct kgsl_device *device, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%d\n", READ_ONCE(device->snapshot_control));
++}
++
++static ssize_t snapshot_control_store(struct kgsl_device *device,
++		const char *buf, size_t count)
++{
++	bool val;
++	int ret = kstrtobool(buf, &val);
++
++	if (ret)
++		return ret;
++	WRITE_ONCE(device->snapshot_control, val);
++	return count;
++}
++
++static ssize_t snapshot_hashid_show(struct kgsl_device *device, char *buf)
++{
++	ssize_t ret = 0;
++
++	mutex_lock(&device->mutex);
++	if (device->snapshot)
++		ret = scnprintf(buf, PAGE_SIZE, "%s", device->snapshot->snapshot_hashid);
++	mutex_unlock(&device->mutex);
++	return ret;
++}
++
+ /* Show the prioritize_unrecoverable status */
+ static ssize_t prioritize_unrecoverable_show(
+ 		struct kgsl_device *device, char *buf)
+@@ -1028,6 +1071,9 @@ static SNAPSHOT_ATTR(snapshot_legacy, 0644, snapshot_legacy_show,
+ 	snapshot_legacy_store);
+ static SNAPSHOT_ATTR(skip_ib_capture, 0644, skip_ib_capture_show,
+ 		skip_ib_capture_store);
++static SNAPSHOT_ATTR(snapshot_control, 0644, snapshot_control_show,
++		snapshot_control_store);
++static SNAPSHOT_ATTR(snapshot_hashid, 0444, snapshot_hashid_show, NULL);
+ 
+ static ssize_t snapshot_sysfs_show(struct kobject *kobj,
+ 	struct attribute *attr, char *buf)
+@@ -1074,6 +1120,8 @@ static const struct attribute *snapshot_attrs[] = {
+ 	&attr_snapshot_crashdumper.attr,
+ 	&attr_snapshot_legacy.attr,
+ 	&attr_skip_ib_capture.attr,
++	&attr_snapshot_control.attr,
++	&attr_snapshot_hashid.attr,
+ 	NULL,
+ };
+ 
+@@ -1118,6 +1166,7 @@ void kgsl_device_snapshot_probe(struct kgsl_device *device, u32 size)
+ 	device->force_panic = false;
+ 	device->snapshot_crashdumper = true;
+ 	device->snapshot_legacy = false;
++	device->snapshot_control = false;
+ 
+ 	device->snapshot_atomic = false;
+ 	device->panic_nb.notifier_call = kgsl_panic_notifier_callback;

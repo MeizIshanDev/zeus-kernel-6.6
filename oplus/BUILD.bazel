@@ -3,7 +3,7 @@
 # kernel interfaces it expects. sync.sh puts this file at the root of the OnePlus
 # 13 source checkout (vendor/oplus-sm8750) and removes OnePlus's own Bazel files,
 # which need OnePlus's build macros. The sources are OnePlus's, unchanged except
-# for patches/oplus/*.patch.
+# for patches/oplus/*.patch, apart from local/, which is ours (oplus/src).
 
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers", "ddk_module")
 
@@ -131,6 +131,18 @@ ddk_module(
     name = "oplus_connectivity_sla",
     srcs = ["vendor/oplus/kernel/wifi/oplus_connectivity_sla/oplus_connectivity_sla.c"],
     out = "oplus_connectivity_sla.ko",
+    kernel_build = KERNEL,
+    deps = KERNEL_HEADERS,
+)
+
+# /proc/devinfo/ufs, ufs_version and ufsplus_status, in OnePlus's format.
+# ColorOS's performance HAL and storage service read them. Our own source
+# (oplus/src), because OnePlus's device_info driver needs OnePlus's boards and
+# bootloader; sync.sh copies it to local/.
+ddk_module(
+    name = "oplus_devinfo",
+    srcs = ["local/oplus_devinfo.c"],
+    out = "oplus_devinfo.ko",
     kernel_build = KERNEL,
     deps = KERNEL_HEADERS,
 )

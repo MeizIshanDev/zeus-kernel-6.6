@@ -9,10 +9,12 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 - `kernel/0003-ufs-suspend`: stops a storage event from cancelling sleep
 - `kernel/0004-ufs-spm-level`: keeps storage at sleep level 3, because it doesn't come back from 5
 - `kernel/0005-kernel-name`: names the kernel Natsuki r1 (`uname -r` ends in `-Natsuki-r1`)
+- `kernel/0006-quiet-panel-and-touch-logs`: stops the panel notifier and touch driver logging on every refresh rate change
 - `modules/0001-disp-count`: the `disp_count` node the HyperOS vendor expects
 - `modules/0002-wifi-firmware-path`: looks for the Wi-Fi firmware where HyperOS keeps it
 - `modules/0003-fastrpc-hyperos`: the older DSP driver, which HyperOS programs can talk to
 - `modules/0004-thermal-brightness-cap`: applies the thermal brightness cap like Xiaomi's 5.10 driver, so warmth doesn't cut the normal range
+- `modules/0005-kgsl-snapshot-coloros`: the GPU snapshot files ColorOS reads (`snapshot_control`, `snapshot_hashid`)
 - `devicetrees/0001-fastrpc-nodes`: describes the DSPs the way that driver expects
 - `devicetrees/0002-zeus-touch`: lets the touch chip work out touches itself
 - `build/0001-oplus-modules`: builds the OPLUS modules from `oplus/BUILD.bazel`
@@ -22,3 +24,5 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 The OPLUS modules come from OnePlus's OnePlus 13 source (`sources.lock` entry `oplus`).
 Only the folders in `oplus/paths.txt` are downloaded, our `oplus/BUILD.bazel` replaces
 OnePlus's build files, and `oplus/modules.load` says which load at boot.
+Our own OPLUS-style modules are in `oplus/src` (copied to `local/`), for files ColorOS
+reads that OnePlus's sources can't give us on this phone, such as `/proc/devinfo`.

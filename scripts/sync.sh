@@ -116,6 +116,10 @@ done < "$work/oplus-paths.txt"
 # OnePlus's Bazel files need OnePlus's build macros; ours replace them.
 find "$dir" -path "$dir/.git" -prune -o \( -name BUILD.bazel -o -name BUILD -o -name '*.bzl' \) -type f -print -exec rm -f {} +  | sed 's|^|  removed |'
 cp "$here/oplus/BUILD.bazel" "$dir/BUILD.bazel"
+# Our own OPLUS-style modules, for files ColorOS reads that OnePlus's sources
+# can't give us on this phone.
+cp -r "$here/oplus/src" "$dir/local"
+echo "  copied $(ls "$dir/local" | wc -l) of our own sources to local/"
 # Some OPLUS scheduler modules include the kernel's internal scheduler headers,
 # which Kleaf doesn't expose to modules. Copy them from this kernel (so they
 # always match it) into the OPLUS folder, under the same relative paths.

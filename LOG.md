@@ -2,6 +2,40 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-20: ColorOS requests: /proc/devinfo, GPU snapshot files, log spam
+- `/proc/devinfo/ufs`: ColorOS's odm performance HAL reads it, and its storage
+  service throws on every screen on/off without it. On OnePlus phones OnePlus's
+  `device_info` driver makes `/proc/devinfo` and their UFS module
+  (`ufs-oplus-dbg.c`) adds `ufs` (product name + vendor), `ufs_version`
+  (firmware revision + vendor) and `ufsplus_status`. Their `device_info.c` needs
+  OnePlus's project module, board GPIOs and bootloader DDR data, none of which
+  zeus has, so `oplus/src/oplus_devinfo.c` is our own module that makes those
+  three files in OnePlus's format from the UFS device the kernel already found.
+  No `ddr` or `emmc` (OnePlus gets DDR from its own bootloader; UFS phones have
+  no `emmc` file). Compiled locally: all 10 symbols are on the export lists.
+  `sync.sh` copies `oplus/src` to `local/` in the OPLUS checkout.
+- GPU: ColorOS's atlasservice polls
+  `/sys/class/kgsl/kgsl-3d0/snapshot/snapshot_control` and `snapshot_hashid`
+  every second. `patches/modules/0005` adds them as OnePlus's kgsl has them
+  (`CONFIG_OPLUS_GPU_MINIDUMP` in the OnePlus 13 source), without OnePlus's
+  `minidump_test` file, which triggers GPU faults on purpose.
+  `kgsl_snapshot.c` compiled locally with no warnings.
+- Log spam: "tag mismatch entry->tag:0 tag:1" comes from Qualcomm's
+  `panel_event_notifier.c`, which logs an error for every client slot not
+  listening to that panel (mostly empty slots) on each display event, here
+  refresh rate changes. The touch driver logged 5 lines per change at the
+  default level. `patches/kernel/0006` makes both debug-only. Errors and the
+  screen on/off lines still print.
+- Not built yet.
+
+## 2026-12-15: build 13 passed (dual Wi-Fi SLA module)
+- Run 49583170460. Both OPLUS patches applied (0001, 0002-sla-uid-without-make-kuid).
+  `oplus_connectivity_sla` built with no compiler warnings.
+- `oplus_connectivity_sla.ko` vermagic `6.6.163-android15-8-g3a24e0121b2c-Natsuki-r1`,
+  no module dependencies. "Payload is complete."
+- ColorOS images in `images/build-13-cos`: checksums OK; `vendor_dlkm`
+  `modules.load` ends with `oplus_connectivity_sla`, and `modules.dep` lists it.
+
 ## 2026-12-15: dual Wi-Fi (SLA) module added
 - ColorOS 17's dual Wi-Fi needs the generic netlink family `oplus_sla`:
   `oplus-wifi-service.jar` (OplusWifiNetlinkManager) looks it up by name and sends
