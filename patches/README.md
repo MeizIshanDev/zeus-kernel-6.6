@@ -15,6 +15,7 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 - `modules/0003-fastrpc-hyperos`: the older DSP driver, which HyperOS programs can talk to
 - `modules/0004-thermal-brightness-cap`: applies the thermal brightness cap like Xiaomi's 5.10 driver, so warmth doesn't cut the normal range
 - `modules/0005-kgsl-snapshot-coloros`: the GPU snapshot files ColorOS reads (`snapshot_control`, `snapshot_hashid`)
+- `modules/0006-quiet-dsi-mode-log`: prints the display mode line ("mdp_transfer_time=..., fps=...") as a debug message
 - `devicetrees/0001-fastrpc-nodes`: describes the DSPs the way that driver expects
 - `devicetrees/0002-zeus-touch`: lets the touch chip work out touches itself
 - `build/0001-oplus-modules`: builds the OPLUS modules from `oplus/BUILD.bazel`

@@ -2,6 +2,62 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-21: virtualtlcbuff poll, display mode log, deep sleep check
+- `virtualtlcbuff` (the performance HAL's `storage_feature: open
+  /sys/devices/platform/soc/112b0000.ufshci//virtualtlcbuff fail`, every 5 s):
+  - `112b0000.ufshci` is the UFS host of MediaTek chips. zeus's is `1d84000.ufshc`,
+    so this path can't exist here.
+  - The HAL only opens what it's asked for. The binder log shows one caller,
+    `com.oplus.onetrace` (OneTrace, ColorOS's background tracer), and its code has
+    the whole path as a fixed string, next to MediaTek's GPU path and kgsl's.
+    `liboplus_servers.so` (system_server) also has fixed UFS paths, for MediaTek
+    and `4804000.ufshc`, but not zeus's.
+  - Not caused by `/proc/devinfo`: with `oplus_devinfo` unloaded and OneTrace
+    restarted the poll went on, every 5 s. It starts when OneTrace starts, which
+    this boot was 9 minutes after boot. The port log saw no poll on build 13;
+    whether OneTrace had started then isn't known.
+  - Not in OnePlus's published kernel sources: none of the UFS files of the
+    mt6989, mt6991 and mt6993 trees (kernel and modules) or the sm8650 modules have
+    it. So there's no format to follow, and making a MediaTek path on a Qualcomm
+    phone would be a fake. Left to the ROM side (OneTrace).
+- `modules/0006-quiet-dsi-mode-log`: `dsi_display_set_mode`'s "mdp_transfer_time=...,
+  fps=..." line is now a debug message (1,416 lines in the first 25 min of build 15,
+  one per refresh rate change). Applies after 0001-0005 (0001 also changes that
+  file).
+- Deep sleep: no answer from these boots, because none of them was off the cable.
+  - All 10 ColorOS boots in the boot log ring (112 to 121) had USB in the whole
+    time (the `USB_STATE=DISCONNECTED` lines are the gadget being set up again; it
+    comes back within a second). USB holds `a600000.ssusb` from boot and Android's
+    "stay awake" is on (`stay_on_while_plugged_in` 2), so there were 0 suspend
+    attempts. A deep sleep counter in an app reads 0 like that on any phone.
+  - What can be seen: suspend itself works (build 8: 13 sleeps in 9 min; boot 111:
+    71 sleeps, woken by modem and ADSP messages). Modem, ADSP, CDSP and sensors
+    reach their own sleep. The kernel side is set up right: `sleep_disabled` 0
+    (vendor init writes it), both cluster states allowed, s2idle. CXSD, AOSD, DDR,
+    APSS and the cluster's deepest state are all 0 on USB, as expected.
+  - Not the cause: storage level 3 (the cap from `kernel/0004`) still turns the UFS
+    supply off in sleep; level 5 only saves a little more. The boot logger's
+    thread is frozen during sleep, so it can't wake the phone.
+  - New `phone/deepsleep.sh`: watches an unplugged session without changing how
+    the phone sleeps. Once a minute it notes suspends, CXSD/AOSD/DDR/APSS counts
+    and time, the cluster's deepest state, battery and the top wakeup sources, to
+    `/data/local/tmp/deepsleep.log` and the kernel log (the boot logger keeps it).
+    It turns on Qualcomm's `sys_pm_vx` check, which names the block that kept the
+    chip up ("DRV: ... has blocked power collapse"). `sh deepsleep.sh once` prints
+    the counters now. Checked on the phone (syntax and `once` only).
+
+## 2026-12-21: build 15 flashed: touch log spam gone
+- Run 50655218907. `patches/kernel/0006` applied (with the `fts.h` change),
+  "Payload is complete." Kernel `6.6.163-android15-8-g2842adb25b87-Natsuki-r1`.
+  Images in `images/build-15-cos`, checksums OK.
+- Flashed the same way as build 14 (MIUI fastbootd on slot b, `_a` partitions,
+  slot A active, `misc` cleared). Booted in 58 s.
+- dmesg after boot: no "Received fps change", "Notification type", "Interrupt
+  Enabled/Disabled" or "tag mismatch" lines (build 14: 256 touch lines). What
+  the touch driver still prints is one line per event: screen on/off, sense
+  on/off, resets, charger state. `/proc/devinfo/ufs` still works. No Unknown
+  symbol, BUG or Oops.
+
 ## 2026-12-20: build 14 flashed on ColorOS
 - Run 50647737473. All patches applied, `copied 1 of our own sources to local/`,
   "Payload is complete." Kernel `6.6.163-android15-8-g268cffd90c3b-Natsuki-r1`.
