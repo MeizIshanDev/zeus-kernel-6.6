@@ -2,6 +2,41 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-20: build 14 flashed on ColorOS
+- Run 50647737473. All patches applied, `copied 1 of our own sources to local/`,
+  "Payload is complete." Kernel `6.6.163-android15-8-g268cffd90c3b-Natsuki-r1`.
+  Images in `images/build-14-cos`, checksums OK.
+- Flashed to slot A from MIUI fastbootd (on slot b): `vendor_dlkm_a`, `boot_a`,
+  `vendor_boot_a`, `dtbo_a`; then slot A active, `misc` cleared from the
+  bootloader. Booted in 69 s.
+- All six OPLUS modules loaded. `/proc/devinfo/ufs`, `ufs_version` and
+  `ufsplus_status` show the Samsung UFS (product name, firmware 0700, TW on).
+  `snapshot_control` (0) and `snapshot_hashid` (empty, no GPU fault yet) exist.
+  No "tag mismatch" lines.
+- The touch driver still printed its fps lines: `fts.h` defines `DEBUG`, which
+  makes it print every debug line. `patches/kernel/0006` now removes that define
+  too. Not built yet.
+
+## 2026-12-20: fastbootd drops off USB: TWRP, not the kernel
+- The test phone's display panel no longer responds (ESD reports PANEL_DEAD).
+  Since then fastbootd drops off USB every 10-20 s, with our boot images and with
+  stock COS16 ones.
+- `recovery_a` is a TWRP build for zeus (2024-12-13) with no kernel of its own: it
+  runs the kernel in `boot_a`. `recovery_b` is stock HyperOS recovery.
+- In plain TWRP the phone stays up and adb stays connected, but TWRP's
+  `recovery` process crashes (SIGSEGV) 0.15 s after every start, right after
+  `drmModeSetCrtc failed ret=-22` / `Failed to drmModePageFlip`, and init restarts
+  it every 5 s. In fastbootd mode each restart sets USB up again.
+- With TWRP stopped by hand and fastbootd started (`stop recovery`,
+  `setprop sys.usb.config fastboot`), it still dropped for about 90 s: TWRP's
+  `init.recovery.usb.rc` and the ramdisk's `init.rc` both handle "fastboot ready",
+  and TWRP's removes and re-adds the USB function each time, which unbinds the
+  gadget and makes fastbootd start over. Then it settled.
+- No kernel change needed. Both recovery images are backed up outside the repo.
+- Stock MIUI recovery's fastbootd (`recovery_b`, entered on slot b) stayed
+  connected for 3+ minutes with no drops, and sees the logical partitions of both
+  slots (`vendor_dlkm_a`, `system_a`, `system_b`).
+
 ## 2026-12-20: ColorOS requests: /proc/devinfo, GPU snapshot files, log spam
 - `/proc/devinfo/ufs`: ColorOS's odm performance HAL reads it, and its storage
   service throws on every screen on/off without it. On OnePlus phones OnePlus's

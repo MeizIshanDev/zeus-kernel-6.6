@@ -3,10 +3,12 @@ Quiet the panel notifier and touch logs on every refresh rate change
 ColorOS changes the refresh rate many times a second. Each change goes through
 Qualcomm's panel event notifier, which logged an error for every client slot
 not listening to that panel, mostly empty slots ("tag mismatch entry->tag:0
-tag:1", up to 18 a second). That's normal, so it's a debug message now. The
-touch driver logged five lines per change at the default level (notification,
-fps change, interrupt off, fps set, interrupt on); those are debug-only now
-too. Errors, and the screen on/off lines, still print.
+tag:1", up to 18 a second). That's normal, so it's a debug message now.
+
+The touch driver logged five lines per change (notification, fps change,
+interrupt off, fps set, interrupt on). Those are debug lines now, and fts.h no
+longer defines DEBUG, which made the driver print all its debug lines anyway.
+Errors, and the screen on/off lines, still print.
 ---
 diff --git a/drivers/input/touchscreen/fts_spi/fts.c b/drivers/input/touchscreen/fts_spi/fts.c
 index 2530ec6..7c0f754 100644
@@ -41,6 +43,19 @@ index 2530ec6..7c0f754 100644
  			tag, __func__, notification->notif_data.old_fps,
  			notification->notif_data.new_fps);
  		if (info->vsync_fps == notification->notif_data.new_fps)
+diff --git a/drivers/input/touchscreen/fts_spi/fts.h b/drivers/input/touchscreen/fts_spi/fts.h
+index 5d3c163..4176f9f 100644
+--- a/drivers/input/touchscreen/fts_spi/fts.h
++++ b/drivers/input/touchscreen/fts_spi/fts.h
+@@ -101,7 +101,7 @@
+ #define FTS_FOD_AREA_REPORT
+ #define FTS_DEBUG_FS
+ 
+-#define DEBUG
++/* #define DEBUG: printed every debug line of the driver */
+ 
+ /*#define USE_ONE_FILE_NODE*/
+ 
 diff --git a/drivers/input/touchscreen/fts_spi/fts_lib/ftsCore.c b/drivers/input/touchscreen/fts_spi/fts_lib/ftsCore.c
 index 5960942..ca91686 100644
 --- a/drivers/input/touchscreen/fts_spi/fts_lib/ftsCore.c
