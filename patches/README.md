@@ -10,6 +10,7 @@ Put each patch in a folder named after its entry in `sources.lock` (`kernel`,
 - `kernel/0004-ufs-spm-level`: keeps storage at sleep level 3, because it doesn't come back from 5
 - `kernel/0005-kernel-name`: names the kernel Natsuki r1 (`uname -r` ends in `-Natsuki-r1`)
 - `kernel/0006-quiet-panel-and-touch-logs`: stops the panel notifier and touch driver logging on every refresh rate change
+- `kernel/0007-quiet-battery-scope-log`: stops the battery driver logging "No property id for property 66" (the scope property, which the ADSP doesn't have)
 - `modules/0001-disp-count`: the `disp_count` node the HyperOS vendor expects
 - `modules/0002-wifi-firmware-path`: looks for the Wi-Fi firmware where HyperOS keeps it
 - `modules/0003-fastrpc-hyperos`: the older DSP driver, which HyperOS programs can talk to

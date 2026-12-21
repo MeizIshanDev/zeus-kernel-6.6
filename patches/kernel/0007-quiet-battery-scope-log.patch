@@ -1,0 +1,26 @@
+Don't log a missing scope property in the battery driver
+
+The touch driver checks whether the phone is charging on every power supply
+change, about every 2.4 s. power_supply_is_system_supplied() asks every
+supply for its scope (property 66), and the ADSP has no such property, so the
+battery and usb supplies each logged "No property id for property 66", up to
+50 lines a minute. The core treats a missing scope as normal, so the driver no
+longer logs it. Other missing properties still print.
+---
+diff --git a/drivers/power/supply/qti_battery_charger.c b/drivers/power/supply/qti_battery_charger.c
+index 14fdebb..647562f 100644
+--- a/drivers/power/supply/qti_battery_charger.c
++++ b/drivers/power/supply/qti_battery_charger.c
+@@ -290,7 +290,11 @@ int get_property_id(struct psy_state *pst,
+ 		if (pst->map[i] == prop)
+ 			return i;
+ 
+-	if (pst->psy)
++	/*
++	 * The power supply core asks every supply for its scope, to see whether
++	 * it powers the system. The ADSP has no scope property, which is fine.
++	 */
++	if (pst->psy && prop != POWER_SUPPLY_PROP_SCOPE)
+ 		pr_err("No property id for property %d in psy %s\n", prop,
+ 			pst->psy->desc->name);
+ 

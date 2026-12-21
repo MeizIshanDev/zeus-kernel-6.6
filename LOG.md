@@ -2,6 +2,21 @@
 
 Newest first. Every build, change, test and failure goes here.
 
+## 2026-12-21: battery scope log, ROM-side fixes
+- `kernel/0007-quiet-battery-scope-log`: "BATTERY_CHG: get_property_id: No property
+  id for property 66 in psy battery" (and usb), about every 2.4 s. Property 66 is
+  `POWER_SUPPLY_PROP_SCOPE`. The touch driver (`fts_power_supply_work`) checks
+  the charging state on every power supply change through
+  `power_supply_is_system_supplied()`, which asks every supply for its scope. The
+  ADSP has no scope property and the core takes a missing one as normal, so the
+  battery driver no longer logs it. Other missing properties still print.
+- From the ROM side: the `virtualtlcbuff` poll stopped once OneTrace was switched
+  off (now on the ROM's removal list). Double tap to wake works after zeulumend
+  was changed to send its set requests with ioctl nr 0, as the kernel expects. It
+  doesn't work during AOD on the test phone, because the dead panel's ESD resets
+  put the touch chip back into normal mode.
+- Deleted the OnePlus source clones in WSL (`~/z66/opsrc`).
+
 ## 2026-12-21: build 16 passed (display mode log), not flashed
 - Run 50688284810. `modules/0006-quiet-dsi-mode-log` applied, "Payload is complete."
   Kernel `6.6.163-android15-8-g2842adb25b87-Natsuki-r1` (same source as build 15;
